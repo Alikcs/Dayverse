@@ -1,0 +1,362 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Profile, Settings, Snapshot } from '../domain/models';
+import { createSnapshot, validateProfile, validateSettings } from '../domain/snapshot';
+import { getToday } from '../domain/profile';
+import type { StorageLike } from '../ports/storage';
+import { EditorLease } from '../infrastructure/persistence/editorLease';
+import { IndexedDbAvatarStore } from '../infrastructure/persistence/avatarStore';
+import {
+  getStorageNamespace,
+  PersistenceError,
+  SnapshotRepository,
+} from '../infrastructure/persistence/snapshotRepository';
+import { validateAvatar } from '../infrastructure/persistence/validateAvatar';
+import { AppContext, type AppContextValue } from './AppContext';
+const storage: StorageLike = {
+  getItem: (key) => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+  removeItem: (key) => window.localStorage.removeItem(key),
+};
+const leaseMessage =
+  'В этом браузере редактирование доступно в одной вкладке. Закройте другую вкладку Dayverse и перечитайте данные.';
+
+function hasWebLocks(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.locks?.request === 'function';
+}
+function messageOf(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : 'Не удалось сохранить изменения. Повторите попытку.';
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<Snapshot>(() => createSnapshot());
+  const stateRef = useRef(state);
+  const [status, setStatus] = useState<AppContextValue['status']>('loading');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [loadedAvatar, setLoadedAvatar] = useState<{ assetId: string; url: string } | null>(null);
+  const avatarUrl =
+    loadedAvatar && loadedAvatar.assetId === state.data.profile.avatarAssetId
+      ? loadedAvatar.url
+      : null;
+  const conflictRef = useRef(false);
+  const savingRef = useRef(false);
+  const mounted = useRef(true);
+  const services = useMemo(() => {
+    const namespace = getStorageNamespace(window.location.pathname);
+    return {
+      repository: new SnapshotRepository(storage, namespace),
+      assets: new IndexedDbAvatarStore(namespace),
+      lease: new EditorLease(storage, namespace, crypto.randomUUID()),
+      lockName: `${namespace}:write`,
+    };
+  }, []);
+
+  const markConflict = useCallback((message: string) => {
+    conflictRef.current = true;
+    if (mounted.current) {
+      setConflict(true);
+      setError(message);
+    }
+  }, []);
+
+  const withWriteLock = useCallback(
+    async <T,>(action: () => T | Promise<T>): Promise<T> => {
+      if (hasWebLocks())
+        return navigator.locks.request(services.lockName, { mode: 'exclusive' }, action);
+      if (!services.lease.owns()) throw new PersistenceError(leaseMessage, 'conflict');
+      return action();
+    },
+    [services],
+  );
+
+  const reload = useCallback(async () => {
+    if (mounted.current) {
+      setStatus('loading');
+      setError(null);
+    }
+    conflictRef.current = false;
+    if (mounted.current) setConflict(false);
+    try {
+      const owns = hasWebLocks() || services.lease.acquire();
+      const load = () => {
+        const existing = services.repository.load();
+        if (existing) return existing;
+        const initial = createSnapshot();
+        return owns ? services.repository.save(initial, null) : initial;
+      };
+      const next = hasWebLocks() ? await withWriteLock(load) : load();
+      stateRef.current = next;
+      if (mounted.current) {
+        setState(next);
+        setStatus('ready');
+      }
+      if (!owns) markConflict(leaseMessage);
+    } catch (failure) {
+      if (mounted.current) {
+        setError(messageOf(failure));
+        setStatus('recovery');
+      }
+    }
+  }, [markConflict, services, withWriteLock]);
+
+  useEffect(() => {
+    mounted.current = true;
+    void reload();
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea && event.storageArea !== window.localStorage) return;
+      if (event.key === services.repository.key || event.key === null) {
+        let current: string | null = null;
+        try {
+          current = services.repository.readRaw();
+        } catch {
+          /* The conflict message also covers revoked storage access. */
+        }
+        if (current !== JSON.stringify(stateRef.current))
+          markConflict(
+            'Данные изменились в другой вкладке. Перечитайте их перед сохранением. Несохранённые поля пока остаются на экране.',
+          );
+      }
+      if (!hasWebLocks() && event.key === services.lease.key && !services.lease.owns())
+        markConflict(leaseMessage);
+    };
+    const renewLease = () => {
+      if (!hasWebLocks()) {
+        try {
+          if (!services.lease.renew()) markConflict(leaseMessage);
+        } catch (failure) {
+          if (mounted.current) setError(messageOf(failure));
+        }
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') renewLease();
+    };
+    const onPageHide = () => {
+      if (!hasWebLocks()) services.lease.release();
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisibility);
+    const timer = window.setInterval(renewLease, 4_000);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(timer);
+      if (!hasWebLocks()) services.lease.release();
+    };
+  }, [markConflict, reload, services]);
+
+  useEffect(() => {
+    const assetId = state.data.profile.avatarAssetId;
+    let active = true;
+    let url: string | null = null;
+    setLoadedAvatar(null);
+    if (assetId) {
+      void services.assets
+        .get(assetId)
+        .then((blob) => {
+          if (!active) return;
+          if (!blob) {
+            setError(
+              'Файл аватара не найден. Остальные данные сохранены; выберите изображение заново.',
+            );
+            return;
+          }
+          url = URL.createObjectURL(blob);
+          setLoadedAvatar({ assetId, url });
+        })
+        .catch((failure: unknown) => {
+          if (active) setError(messageOf(failure));
+        });
+    }
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [services, state.data.profile.avatarAssetId]);
+
+  const mutate = useCallback(
+    async (
+      recipe: (current: Snapshot) => Promise<Snapshot> | Snapshot,
+      allowConflict = false,
+      afterCommit?: (committed: Snapshot) => Promise<void> | void,
+    ) => {
+      if (savingRef.current) throw new Error('Дождитесь завершения текущего сохранения.');
+      if (conflictRef.current && !allowConflict)
+        throw new PersistenceError(
+          'Перечитайте данные, изменённые в другой вкладке, прежде чем сохранять.',
+          'conflict',
+        );
+      savingRef.current = true;
+      if (mounted.current) {
+        setSaving(true);
+        setError(null);
+      }
+      try {
+        await withWriteLock(async () => {
+          const current = stateRef.current;
+          const next = await recipe(current);
+          stateRef.current = next;
+          if (mounted.current) setState(next);
+          await afterCommit?.(next);
+        });
+      } catch (failure) {
+        if (failure instanceof PersistenceError && failure.code === 'conflict')
+          markConflict(failure.message);
+        else if (mounted.current) setError(messageOf(failure));
+        throw failure;
+      } finally {
+        savingRef.current = false;
+        if (mounted.current) setSaving(false);
+      }
+    },
+    [markConflict, withWriteLock],
+  );
+
+  const saveData = useCallback(
+    (current: Snapshot, data: Snapshot['data']): Snapshot =>
+      services.repository.save(
+        {
+          ...current,
+          revision: current.revision + 1,
+          updatedAt: new Date().toISOString(),
+          data,
+        },
+        current.revision,
+      ),
+    [services],
+  );
+
+  const updateProfile = useCallback(
+    async (profile: Profile, avatarFile?: File | null) => {
+      let newAssetId: string | null = null;
+      let previousAssetId: string | null = null;
+      let committed = false;
+      try {
+        await mutate(async (current) => {
+          previousAssetId = current.data.profile.avatarAssetId;
+          let nextAssetId = previousAssetId;
+          if (avatarFile instanceof File) {
+            const blob = await validateAvatar(avatarFile);
+            newAssetId = crypto.randomUUID();
+            await services.assets.put(newAssetId, blob);
+            nextAssetId = newAssetId;
+          } else if (avatarFile === null && profile.avatarAssetId === null) nextAssetId = null;
+          const validated = validateProfile(
+            { ...profile, avatarAssetId: nextAssetId },
+            current.data.settings.timeZone,
+          );
+          const next = saveData(current, { ...current.data, profile: validated });
+          committed = true;
+          return next;
+        });
+      } finally {
+        const obsolete = committed ? previousAssetId : newAssetId;
+        if (obsolete && (!committed || obsolete !== stateRef.current.data.profile.avatarAssetId)) {
+          void services.assets.remove(obsolete).catch(() => {
+            /* An unused immutable asset is safe; reset clears the store. */
+          });
+        }
+      }
+    },
+    [mutate, saveData, services],
+  );
+
+  const updateSettings = useCallback(
+    async (settings: Settings) => {
+      await mutate((current) =>
+        saveData(current, { ...current.data, settings: validateSettings(settings) }),
+      );
+    },
+    [mutate, saveData],
+  );
+
+  const dismissWelcome = useCallback(async () => {
+    await mutate((current) =>
+      current.data.onboardingDismissed
+        ? current
+        : saveData(current, { ...current.data, onboardingDismissed: true }),
+    );
+  }, [mutate, saveData]);
+
+  const reset = useCallback(async () => {
+    await mutate(
+      () => {
+        const next = services.repository.replaceForReset(createSnapshot());
+        conflictRef.current = false;
+        if (mounted.current) {
+          setConflict(false);
+          setStatus('ready');
+        }
+        return next;
+      },
+      true,
+      async () => {
+        try {
+          if (globalThis.indexedDB) await services.assets.clear();
+        } catch {
+          throw new Error(
+            'Записи сброшены, но не удалось удалить старые файлы аватаров. Повторите сброс, чтобы очистить изображения.',
+          );
+        }
+      },
+    );
+  }, [mutate, services]);
+
+  const exportSnapshot = useCallback(() => {
+    try {
+      const raw = services.repository.readRaw() ?? JSON.stringify(stateRef.current, null, 2);
+      const url = URL.createObjectURL(new Blob([raw], { type: 'application/json;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `dayverse-${getToday(stateRef.current.data.settings.timeZone)}-local-state.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    } catch (failure) {
+      setError(messageOf(failure));
+    }
+  }, [services]);
+
+  const clearError = useCallback(() => setError(null), []);
+  const value = useMemo(
+    () => ({
+      state,
+      status,
+      error,
+      saving,
+      conflict,
+      updateProfile,
+      updateSettings,
+      dismissWelcome,
+      reset,
+      reload,
+      exportSnapshot,
+      clearError,
+      avatarUrl,
+    }),
+    [
+      state,
+      status,
+      error,
+      saving,
+      conflict,
+      updateProfile,
+      updateSettings,
+      dismissWelcome,
+      reset,
+      reload,
+      exportSnapshot,
+      clearError,
+      avatarUrl,
+    ],
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}

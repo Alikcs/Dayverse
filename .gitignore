@@ -1,0 +1,34 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+.vite/
+.cache/
+
+# Test output and locally installed browser binaries
+playwright-report/
+test-results/
+.playwright/
+playwright/.auth/
+
+# Local secrets, exported personal data and developer state
+.env
+.env.*
+!.env.example
+*.local
+.local/
+backups/
+exports/
+private-data/
+*.backup.json
+*.dayverse.json
+dayverse-*-local-state.json
+*.log
+
+# Editor and OS files
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+Desktop.ini
