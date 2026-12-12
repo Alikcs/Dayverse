@@ -19,6 +19,7 @@ const CalendarPage = lazy(() => import('../pages/CalendarPage'));
 const HabitsPage = lazy(() => import('../pages/HabitsPage'));
 const DailyPage = lazy(() => import('../pages/DailyPage'));
 const NewsPage = lazy(() => import('../pages/NewsPage'));
+const NewsPreferencesPage = lazy(() => import('../pages/NewsPreferencesPage'));
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -125,6 +126,7 @@ function ReadyApp() {
                 <Route path="habits" element={<HabitsPage />} />
                 <Route path="daily" element={<DailyPage />} />
                 <Route path="news" element={<NewsPage />} />
+                <Route path="news/preferences" element={<NewsPreferencesPage />} />
                 <Route
                   path="*"
                   element={

@@ -14,6 +14,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest",
+    "test:recommendations": "vitest run src/domain/recommendations.test.ts --coverage.enabled --coverage.include=src/domain/recommendations.ts --coverage.reporter=text --coverage.reporter=json-summary --coverage.thresholds.statements=90 --coverage.thresholds.branches=90",
     "test:e2e": "node scripts/playwright.mjs test",
     "test:e2e:install": "node scripts/playwright.mjs install chromium",
     "check": "npm run typecheck && npm run test:unit -- --run && npm run build"
@@ -33,6 +34,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "prettier": "3.10.2",
     "typescript": "7.0.2",
     "vite": "8.4.2",

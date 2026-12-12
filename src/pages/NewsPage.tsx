@@ -1,9 +1,11 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { Bookmark, Newspaper, Search, SlidersHorizontal } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { useNews } from '../app/NewsContext';
 import { getNewsInteraction, isNewsSaved } from '../domain/news';
-import { NEWS_CATEGORIES } from '../domain/newsTypes';
+import { NEWS_CATEGORIES, type NewsCategoryId } from '../domain/newsTypes';
+import { explainNewsArticle, rankNews } from '../domain/recommendations';
 import { NewsCard } from '../features/news/NewsCard';
 import { NewsSourcePanel } from '../features/news/NewsSourcePanel';
 import { chronologicalArticles } from '../features/news/newsView';
@@ -21,29 +23,39 @@ export default function NewsPage() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const id = useId();
+  const rankingAt = state.data.newsState.lastRankingAt;
+  const interests = state.data.profile.interestCategoryIds;
   const allArticles = chronologicalArticles([
     ...source.articles,
     ...state.data.newsState.savedArticles,
   ]);
-  const feedArticles = chronologicalArticles(source.articles).filter(
-    (article) => getNewsInteraction(state.data.newsState, article)?.vote !== 'dislike',
-  );
   const savedArticles = allArticles.filter((article) => isNewsSaved(state.data.newsState, article));
   const hiddenArticles = allArticles.filter(
     (article) => getNewsInteraction(state.data.newsState, article)?.vote === 'dislike',
   );
-  const unfiltered =
-    tab === 'saved' ? savedArticles : tab === 'hidden' ? hiddenArticles : feedArticles;
-  const normalizedQuery = query.trim().toLocaleLowerCase('ru-RU');
-  const articles = unfiltered.filter(
+  const unfiltered = tab === 'saved' ? savedArticles : hiddenArticles;
+  const normalizeSearch = (value: string) =>
+    value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const normalizedQuery = normalizeSearch(query);
+  const filteredOther = unfiltered.filter(
     (article) =>
       (category === 'all' ||
         article.categoryIds.includes(category as (typeof article.categoryIds)[number])) &&
       (!normalizedQuery ||
-        `${article.title} ${article.description} ${article.sourceName}`
-          .toLocaleLowerCase('ru-RU')
-          .includes(normalizedQuery)),
+        normalizeSearch(`${article.title} ${article.description} ${article.sourceName}`).includes(
+          normalizedQuery,
+        )),
   );
+  const articles =
+    tab === 'feed'
+      ? rankNews(source.articles, interests, state.data.newsState, rankingAt, {
+          query,
+          categoryId: category === 'all' ? undefined : (category as NewsCategoryId),
+        })
+      : filteredOther.map((article) => ({
+          article,
+          explanation: explainNewsArticle(article, interests, state.data.newsState, rankingAt),
+        }));
   const filtered = Boolean(query.trim()) || category !== 'all';
   const resetFilters = () => {
     setQuery('');
@@ -79,6 +91,9 @@ export default function NewsPage() {
           <Newspaper size={24} strokeWidth={1.3} />
         </span>
       </div>
+      <Link className="text-link" to="/news/preferences">
+        {copy.preferences}
+      </Link>
       <div className="news-stack">
         <NewsSourcePanel />
         <div className="news-tabs" role="tablist" aria-label="Разделы новостей">
@@ -132,12 +147,12 @@ export default function NewsPage() {
         <section id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${tab}`}>
           <div className="news-list-meta">
             <span>{copy.resultCount(articles.length)}</span>
-            {tab === 'feed' && <span>{copy.order}</span>}
+            {tab === 'feed' && <span>{copy.recommendedOrder}</span>}
           </div>
           {articles.length > 0 ? (
             <div className="news-list">
-              {articles.map((article) => (
-                <NewsCard key={article.canonicalUrl} article={article} />
+              {articles.map(({ article, explanation }) => (
+                <NewsCard key={article.canonicalUrl} article={article} explanation={explanation} />
               ))}
             </div>
           ) : source.status === 'loading' && tab === 'feed' ? null : (

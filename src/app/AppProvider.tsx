@@ -13,6 +13,7 @@ import type { NewsArticle, NewsPersonalization, NewsVote } from '../domain/newsT
 import {
   recordNewsViewState,
   registerNewsFeedState,
+  resetNewsAdaptationState,
   setNewsBookmarkState,
   setNewsVoteState,
 } from '../domain/news';
@@ -564,6 +565,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [mutate, saveNewsState],
   );
 
+  const resetNewsAdaptation = useCallback(async () => {
+    await mutate((current) =>
+      saveNewsState(current, resetNewsAdaptationState(current.data.newsState)),
+    );
+  }, [mutate, saveNewsState]);
+
   const reset = useCallback(async () => {
     await mutate(
       () => {
@@ -627,6 +634,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       recordNewsView,
       setNewsVote,
       setNewsBookmark,
+      resetNewsAdaptation,
       reset,
       reload,
       exportSnapshot,
@@ -654,6 +662,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       recordNewsView,
       setNewsVote,
       setNewsBookmark,
+      resetNewsAdaptation,
       reset,
       reload,
       exportSnapshot,

@@ -497,3 +497,11 @@ export function setNewsBookmarkState(
       : state.savedArticles.filter((item) => item.id !== interaction.articleId),
   );
 }
+
+export function resetNewsAdaptationState(state: NewsPersonalization): NewsPersonalization {
+  assertState(state);
+  const adaptationEpoch = state.adaptationEpoch + 1;
+  if (!Number.isSafeInteger(adaptationEpoch))
+    throw new Error('Достигнут предел сбросов адаптации.');
+  return { ...state, adaptationEpoch, interactions: [], audit: [] };
+}

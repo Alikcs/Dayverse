@@ -1,17 +1,22 @@
 import { useState } from 'react';
-import { Bookmark, ExternalLink, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Bookmark, ExternalLink, Sparkles, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useApp } from '../../app/AppContext';
 import { getNewsInteraction, isNewsSaved } from '../../domain/news';
 import { NEWS_CATEGORIES, type NewsArticle, type NewsVote } from '../../domain/newsTypes';
+import { explainNewsArticle, type NewsExplanation } from '../../domain/recommendations';
 import { news as copy } from '../../shared/i18n/news';
 import { formatNewsDate } from './newsView';
+import { recommendationReason } from './newsExplanation';
+import { NewsExplanationDetails } from './NewsExplanationDetails';
 
 export function NewsCard({
   article,
   compact = false,
+  explanation,
 }: {
   article: NewsArticle;
   compact?: boolean;
+  explanation?: NewsExplanation;
 }) {
   const { state, recordNewsView, setNewsVote, setNewsBookmark, saving, conflict } = useApp();
   const [pending, setPending] = useState(false);
@@ -20,6 +25,14 @@ export function NewsCard({
   const vote = interaction?.vote ?? 'none';
   const saved = isNewsSaved(state.data.newsState, article);
   const busy = saving || conflict || pending;
+  const reason =
+    explanation ??
+    explainNewsArticle(
+      article,
+      state.data.profile.interestCategoryIds,
+      state.data.newsState,
+      state.data.newsState.lastRankingAt,
+    );
 
   const persist = async (action: () => Promise<void>) => {
     if (busy) return;
@@ -62,6 +75,10 @@ export function NewsCard({
         ))}
       </ul>
       <p className="news-article__classification">{copy.classification}</p>
+      <p className="news-article__reason">
+        <Sparkles size={15} aria-hidden="true" />
+        {recommendationReason(reason)}
+      </p>
       <div className="news-article__bottom">
         <a
           className="text-link news-article__read"
@@ -123,6 +140,7 @@ export function NewsCard({
           {error}
         </p>
       )}
+      <NewsExplanationDetails explanation={reason} />
     </article>
   );
 }

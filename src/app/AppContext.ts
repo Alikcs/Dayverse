@@ -27,6 +27,7 @@ export interface AppContextValue {
   recordNewsView(article: NewsArticle): Promise<void>;
   setNewsVote(article: NewsArticle | string, vote: NewsVote): Promise<void>;
   setNewsBookmark(article: NewsArticle, saved: boolean): Promise<void>;
+  resetNewsAdaptation(): Promise<void>;
   reset(): Promise<void>;
   reload(): Promise<void>;
   exportSnapshot(): void;

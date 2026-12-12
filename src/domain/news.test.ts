@@ -8,6 +8,7 @@ import {
   newsStateSchema,
   recordNewsViewState,
   registerNewsFeedState,
+  resetNewsAdaptationState,
   setNewsBookmarkState,
   setNewsVoteState,
 } from './news';
@@ -276,6 +277,37 @@ describe('local news interactions', () => {
       vote: 'none',
     });
     expect(next.interactions[0].vote).toBe('like');
+  });
+
+  it('resets learning while preserving saved snapshots, aliases and ranking time without restoring old bookmark signals', () => {
+    const original = article();
+    let state = setNewsBookmarkState(createNewsState(now), original, true, now, actionId(1));
+    state = setNewsVoteState(state, original, 'like', now, actionId(2));
+    state = recordNewsViewState(state, original, now, actionId(3));
+    state = registerNewsFeedState(state, [article('snapi:20')], {}, now);
+    const reset = resetNewsAdaptationState(state);
+    expect(reset.adaptationEpoch).toBe(1);
+    expect(reset.interactions).toEqual([]);
+    expect(reset.audit).toEqual([]);
+    expect(reset.savedArticles).toBe(state.savedArticles);
+    expect(reset.articleAliases).toBe(state.articleAliases);
+    expect(reset.lastRankingAt).toBe(state.lastRankingAt);
+    expect(isNewsSaved(reset, original)).toBe(true);
+    expect(setNewsBookmarkState(reset, original, true, later, actionId(4))).toBe(reset);
+    const viewed = recordNewsViewState(reset, original, later, actionId(5));
+    expect(viewed.interactions[0]).toMatchObject({
+      epoch: 1,
+      viewed: true,
+      bookmarkSignal: false,
+      vote: 'none',
+    });
+    const removed = setNewsBookmarkState(viewed, original, false, later, actionId(6));
+    const savedAgain = setNewsBookmarkState(removed, original, true, later, actionId(7));
+    expect(savedAgain.interactions[0].bookmarkSignal).toBe(true);
+    expect(state.interactions[0].vote).toBe('like');
+    expect(() =>
+      resetNewsAdaptationState({ ...reset, adaptationEpoch: Number.MAX_SAFE_INTEGER }),
+    ).toThrow('предел');
   });
 
   it('rejects unsafe URLs, missing descriptions, unknown categories/versions, references and duplicate records', () => {

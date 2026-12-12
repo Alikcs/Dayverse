@@ -1,6 +1,20 @@
 # Модель данных Dayverse
 
-Статус: целевая модель этапа 1, актуализирована 09.12.2026. На этапе 2 реализован snapshot v1 только с profile/settings/onboardingDismissed. Остальные сущности ниже остаются контрактами следующих этапов; их наличие в документе не означает готовность модулей. Связанные документы: [архитектура](../ARCHITECTURE.md), [рекомендации](RECOMMENDATIONS.md).
+Статус: целевая модель всего продукта, актуализирована 12.12.2026. Реализованные типы определены в `src/domain/models.ts`, `newsTypes.ts` и проверяются `snapshot.ts`/`news.ts`. Описанные ниже дополнительные сущности остаются контрактами Dayverse 2.0, а не полями текущего snapshot. Связанные документы: [архитектура](../ARCHITECTURE.md), [рекомендации](RECOMMENDATIONS.md).
+
+## Текущая структура — snapshot 4
+
+Envelope: schemaVersion=4, installationId, revision, updatedAt, data. Реальные поля data: `profile`, `settings`, `onboardingDismissed`, `events`, `habits`, `habitChecks`, `dailyResults`, `newsState`. Схема 2 добавила календарь/привычки, 3 — ежедневные результаты, 4 — новости. Миграции последовательные и не меняют исходную строку до успешного сохранения. Неподдерживаемая/повреждённая схема открывает recovery, не заменяется пустым профилем.
+
+Событие — одна дата и необязательное локальное время, название/описание. Привычка имеет versions с effectiveFrom и расписанием daily/weekdays/everyNDays; прежние периоды не переписываются. Отметка уникальна по habitId/date; новая запись содержит timeZoneAtCompletion для устойчивой истории при смене часового пояса. Сегодняшняя выполненная версия при редактировании расписания защищается переносом новой версии на завтра.
+
+DailyResult хранит date/contentVersion, quoteId, массив гороскопов по знакам и nullable tarot/dice. До явного действия tarot/dice равны null. Правила и каталог: [DAILY_CONTENT](DAILY_CONTENT.md).
+
+NewsArticle содержит обязательные описание/источник/HTTPS URL, массив неповторяющихся categoryIds и nullable publishedAt. Невалидная дата не заменяется временем получения. NewsPersonalization хранит алгоритм/классификатор v1, epoch, interactions, snapshots избранного, aliases, журнал и явный lastRankingAt. Первоначальный voteUpdatedAt — ISO epoch 1970, пока нет явной оценки; view/bookmark его не меняют. Веса вычисляются, а не накапливаются кликами. Сброс адаптации очищает interactions/audit и повышает epoch, сохраняя профиль/избранное.
+
+Отдельные localStorage-ключи в namespace origin/path: личный state, bootstrap темы, news-cache и news-consent. Выбранная дата — sessionStorage; аватар — namespace IndexedDB. Consent не часть экспорта и привязан к installationId. Кеш не является историей предпочтений. Полный перенос с файлами и импорт запланированы на этап 6; текущая JSON-выгрузка — диагностическая копия без бинарного аватара.
+
+## Целевая модель следующих этапов
 
 ## 1. Общие типы и envelope
 

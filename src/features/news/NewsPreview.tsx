@@ -1,18 +1,20 @@
 import { Link } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import { useNews } from '../../app/NewsContext';
-import { getNewsInteraction } from '../../domain/news';
+import { rankNews } from '../../domain/recommendations';
 import { news as copy } from '../../shared/i18n/news';
 import { NewsCard } from './NewsCard';
 import { NewsSourcePanel } from './NewsSourcePanel';
-import { chronologicalArticles } from './newsView';
 
 export function NewsPreview() {
   const source = useNews();
   const { state } = useApp();
-  const articles = chronologicalArticles(source.articles)
-    .filter((article) => getNewsInteraction(state.data.newsState, article)?.vote !== 'dislike')
-    .slice(0, 3);
+  const articles = rankNews(
+    source.articles,
+    state.data.profile.interestCategoryIds,
+    state.data.newsState,
+    state.data.newsState.lastRankingAt,
+  ).slice(0, 3);
   return (
     <section className="news-preview" aria-label="Последние новости">
       <div className="news-preview__heading">
@@ -24,8 +26,13 @@ export function NewsPreview() {
       <NewsSourcePanel compact />
       {articles.length > 0 && (
         <div className="news-preview__grid">
-          {articles.map((article) => (
-            <NewsCard key={article.canonicalUrl} article={article} compact />
+          {articles.map(({ article, explanation }) => (
+            <NewsCard
+              key={article.canonicalUrl}
+              article={article}
+              explanation={explanation}
+              compact
+            />
           ))}
         </div>
       )}

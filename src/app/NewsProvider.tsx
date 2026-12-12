@@ -68,6 +68,11 @@ export function NewsProvider({ children }: { children: ReactNode }) {
   const [nextRefreshAt, setNextRefreshAt] = useState(() =>
     view.cache ? Date.parse(view.cache.fetchedAt) + MIN_REFRESH_INTERVAL : 0,
   );
+  const nextRefreshRef = useRef(nextRefreshAt);
+  const scheduleRefresh = useCallback((at: number) => {
+    nextRefreshRef.current = at;
+    setNextRefreshAt(at);
+  }, []);
   const [canRefresh, setCanRefresh] = useState(() => Date.now() >= nextRefreshAt);
   const controller = useRef<AbortController | null>(null);
   const flight = useRef<Promise<void> | null>(null);
@@ -105,8 +110,8 @@ export function NewsProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
-      if (force && cached && Date.now() - Date.parse(cached.fetchedAt) < MIN_REFRESH_INTERVAL)
-        return;
+      // The same server cooldown applies to manual, visibility and interval refreshes.
+      if (Date.now() < nextRefreshRef.current) return;
       const requestGeneration = generation.current;
       const abort = new AbortController();
       controller.current = abort;
@@ -133,7 +138,7 @@ export function NewsProvider({ children }: { children: ReactNode }) {
             error: null,
             cacheError: null,
           });
-          setNextRefreshAt(now.getTime() + MIN_REFRESH_INTERVAL);
+          scheduleRefresh(now.getTime() + MIN_REFRESH_INTERVAL);
           try {
             writeNewsCache(storage, cacheKey, envelope);
           } catch {
@@ -156,7 +161,7 @@ export function NewsProvider({ children }: { children: ReactNode }) {
           )
             return;
           if (reason instanceof NewsFetchError && reason.retryAt)
-            setNextRefreshAt(Date.parse(reason.retryAt));
+            scheduleRefresh(Date.parse(reason.retryAt));
           updateView({
             status: viewRef.current.cache?.feed.articles.length ? 'stale' : 'error',
             error:
@@ -175,7 +180,7 @@ export function NewsProvider({ children }: { children: ReactNode }) {
       flight.current = request;
       return request;
     },
-    [cacheKey, registerNewsFeed, updateView],
+    [cacheKey, registerNewsFeed, updateView, scheduleRefresh],
   );
 
   const enable = useCallback(async () => {
@@ -228,11 +233,11 @@ export function NewsProvider({ children }: { children: ReactNode }) {
         refreshing: false,
         cacheError: null,
       });
-      setNextRefreshAt(0);
+      scheduleRefresh(0);
     } catch {
       updateView({ cacheError: 'Не удалось удалить кеш из браузера.' });
     }
-  }, [cacheKey, updateView]);
+  }, [cacheKey, updateView, scheduleRefresh]);
 
   useEffect(() => {
     if (installation.current !== state.installationId) {

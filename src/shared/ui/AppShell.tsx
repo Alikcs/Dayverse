@@ -52,7 +52,9 @@ export default function AppShell() {
     year: 'numeric',
     timeZone: settings.timeZone,
   }).format(now);
-  const currentPage = navigation.find((item) => item.to === pathname)?.label ?? ru.app.overview;
+  const currentPage = pathname.startsWith('/news/')
+    ? 'Параметры подборки'
+    : (navigation.find((item) => item.to === pathname)?.label ?? ru.app.overview);
   const dark = useResolvedTheme(settings.theme) === 'dark';
   useEffect(() => {
     mainRef.current?.focus({ preventScroll: true });
