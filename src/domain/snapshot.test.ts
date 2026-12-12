@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSnapshot, validateProfile, validateSettings, validateSnapshot } from './snapshot';
+import { drawDailyTarot, ensureDailyResult, rollDailyDice } from './daily';
 
 const now = new Date('2026-12-09T12:00:00Z');
 const id = 'a4d25b7f-ecdf-4b99-949a-78c95c21f55f';
@@ -10,6 +11,8 @@ describe('snapshot schemas', () => {
     expect(validateSnapshot(snapshot, now)).toEqual(snapshot);
     expect(snapshot.data.profile.displayName).toBe('');
     expect(snapshot.data.settings.theme).toBe('system');
+    expect(snapshot.schemaVersion).toBe(3);
+    expect(snapshot.data.dailyResults).toEqual([]);
   });
 
   it('rejects future birthday, duplicated and unknown interests', () => {
@@ -159,5 +162,119 @@ describe('snapshot schemas', () => {
         instant,
       ),
     ).toThrow('повреждена');
+  });
+
+  it('migrates schema 2 in memory preserving personal records, IDs and revision metadata', () => {
+    const current = createSnapshot(now, id);
+    const { dailyResults: _dailyResults, ...oldData } = current.data;
+    const legacy = {
+      ...current,
+      schemaVersion: 2,
+      revision: 17,
+      data: {
+        ...oldData,
+        profile: {
+          ...oldData.profile,
+          displayName: 'Анна',
+          birthDate: '2000-01-20',
+          avatarAssetId: id,
+          interestCategoryIds: ['science', 'space'],
+        },
+        onboardingDismissed: true,
+        events: [
+          {
+            id,
+            title: 'Встреча',
+            description: 'Поговорить',
+            date: '2026-12-09',
+            time: '18:30',
+            createdAt: now.toISOString(),
+            updatedAt: now.toISOString(),
+          },
+        ],
+        habits: [
+          {
+            id,
+            title: 'Читать',
+            description: '',
+            color: 'violet',
+            startDate: '2026-12-01',
+            scheduleVersions: [{ effectiveFrom: '2026-12-01', schedule: { kind: 'daily' } }],
+            createdAt: now.toISOString(),
+            updatedAt: now.toISOString(),
+          },
+        ],
+        habitChecks: [{ habitId: id, date: '2026-12-08', completedAt: now.toISOString() }],
+      },
+    };
+    const original = JSON.stringify(legacy);
+    const migrated = validateSnapshot(legacy, now);
+    expect(migrated).toEqual({
+      ...legacy,
+      schemaVersion: 3,
+      data: { ...legacy.data, dailyResults: [] },
+    });
+    expect(JSON.stringify(legacy)).toBe(original);
+    expect(() =>
+      validateSnapshot(
+        {
+          ...legacy,
+          data: { ...legacy.data, dailyResults: [] },
+        },
+        now,
+      ),
+    ).toThrow('повреждена');
+    expect(() =>
+      validateSnapshot(
+        {
+          ...legacy,
+          data: { ...legacy.data, habits: [{ ...legacy.data.habits[0], id: 'broken' }] },
+        },
+        now,
+      ),
+    ).toThrow('повреждена');
+  });
+
+  it('strictly validates daily references, counters, dates, duplicates and content versions', () => {
+    const snapshot = createSnapshot(now, id);
+    const base = ensureDailyResult(undefined, '9999-12-31', id, 'aries');
+    const result = rollDailyDice(
+      drawDailyTarot(base, 0.1, now.toISOString()),
+      0.1,
+      now.toISOString(),
+    );
+    const withResults = (dailyResults: unknown[]) => ({
+      ...snapshot,
+      data: { ...snapshot.data, dailyResults },
+    });
+    // Future selected dates remain playable; action timestamps are actual instants.
+    expect(validateSnapshot(withResults([result]), now).data.dailyResults).toEqual([result]);
+    const invalidResults = [
+      { ...result, date: '2026-02-30' },
+      { ...result, contentVersion: 2 },
+      { ...result, quoteId: 'unknown' },
+      { ...result, horoscopes: [{ signId: 'unknown', textId: result.horoscopes[0].textId }] },
+      { ...result, horoscopes: [{ signId: 'aries', textId: 'unknown' }] },
+      { ...result, horoscopes: [result.horoscopes[0], result.horoscopes[0]] },
+      { ...result, tarot: { ...result.tarot, cardId: 'unknown' } },
+      { ...result, tarot: { ...result.tarot, drawnAt: 'invalid' } },
+      { ...result, dice: { ...result.dice, value: 7 } },
+      { ...result, dice: { ...result.dice, value: 1.5 } },
+      { ...result, dice: { ...result.dice, rollCount: 0 } },
+      { ...result, dice: { ...result.dice, rollCount: 1.5 } },
+      { ...result, dice: { ...result.dice, rollCount: Number.MAX_SAFE_INTEGER + 1 } },
+      { ...result, dice: { ...result.dice, rolledAt: 'invalid' } },
+      { ...result, extra: true },
+    ];
+    for (const invalid of invalidResults)
+      expect(() => validateSnapshot(withResults([invalid]), now)).toThrow('повреждена');
+    expect(() => validateSnapshot(withResults([result, result]), now)).toThrow('Повторяющиеся');
+    const dates = Array.from({ length: 5001 }, (_, index) => ({
+      ...base,
+      date: `${String(index + 1).padStart(4, '0')}-01-01`,
+    }));
+    expect(() => validateSnapshot(withResults(dates), now)).toThrow('повреждена');
+    const { dailyResults: _dailyResults, ...missingDaily } = snapshot.data;
+    expect(() => validateSnapshot({ ...snapshot, data: missingDaily }, now)).toThrow('повреждена');
   });
 });

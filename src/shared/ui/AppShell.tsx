@@ -10,6 +10,7 @@ import {
   Moon,
   Settings2,
   Sparkle,
+  Sparkles,
   Sun,
   UserRound,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import { useApp } from '../../app/AppContext';
 import { useResolvedTheme } from '../../app/useResolvedTheme';
 import { ru } from '../i18n/ru';
 import { calendarHabits } from '../i18n/calendarHabits';
+import { daily } from '../i18n/daily';
 import { Avatar } from './Avatar';
 import { Notice } from './Notice';
 import { Button } from './Button';
@@ -27,6 +29,7 @@ const navigation = [
   { to: '/', label: ru.app.overview, Icon: House },
   { to: '/calendar', label: calendarHabits.nav.calendar, Icon: CalendarDays },
   { to: '/habits', label: calendarHabits.nav.habits, Icon: CircleCheck },
+  { to: '/daily', label: daily.nav, Icon: Sparkles },
   { to: '/profile', label: ru.app.profile, Icon: UserRound },
   { to: '/settings', label: ru.app.settings, Icon: Settings2 },
 ];
@@ -201,7 +204,7 @@ export default function AppShell() {
           </NavLink>
         ))}
         <button
-          className={`mobile-nav__link ${pathname === '/profile' || pathname === '/settings' ? 'mobile-nav__link--active' : ''}`}
+          className={`mobile-nav__link ${pathname === '/daily' || pathname === '/profile' || pathname === '/settings' ? 'mobile-nav__link--active' : ''}`}
           type="button"
           aria-haspopup="dialog"
           aria-expanded={moreOpen}
@@ -217,6 +220,10 @@ export default function AppShell() {
         title={calendarHabits.nav.moreTitle}
       >
         <nav className="more-menu-links" aria-label={calendarHabits.nav.moreTitle}>
+          <Link to="/daily" onClick={() => setMoreOpen(false)}>
+            <Sparkles size={20} aria-hidden="true" />
+            {daily.nav}
+          </Link>
           <Link to="/profile" onClick={() => setMoreOpen(false)}>
             <UserRound size={20} aria-hidden="true" />
             {ru.app.profile}

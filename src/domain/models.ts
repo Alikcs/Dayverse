@@ -17,7 +17,7 @@ export interface Settings {
 }
 
 export interface Snapshot {
-  schemaVersion: 2;
+  schemaVersion: 3;
   revision: number;
   updatedAt: string;
   installationId: string;
@@ -28,7 +28,17 @@ export interface Snapshot {
     events: CalendarEvent[];
     habits: Habit[];
     habitChecks: HabitCheck[];
+    dailyResults: DailyResult[];
   };
+}
+
+export interface DailyResult {
+  date: string;
+  contentVersion: 1;
+  quoteId: string;
+  horoscopes: Array<{ signId: string; textId: string }>;
+  tarot: { cardId: string; drawnAt: string } | null;
+  dice: { value: 1 | 2 | 3 | 4 | 5 | 6; rollCount: number; rolledAt: string } | null;
 }
 
 export type LocalDate = string;

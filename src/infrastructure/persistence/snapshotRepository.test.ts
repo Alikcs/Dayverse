@@ -119,7 +119,7 @@ describe('local snapshot persistence', () => {
     const raw = JSON.stringify(legacy);
     storage.setItem(repository.key, raw);
     const migrated = repository.load()!;
-    expect(migrated.schemaVersion).toBe(2);
+    expect(migrated.schemaVersion).toBe(3);
     expect(migrated.revision).toBe(7);
     expect(migrated.installationId).toBe(legacy.installationId);
     expect(migrated.updatedAt).toBe(legacy.updatedAt);
@@ -127,6 +127,7 @@ describe('local snapshot persistence', () => {
     expect(migrated.data.events).toEqual([]);
     expect(migrated.data.habits).toEqual([]);
     expect(migrated.data.habitChecks).toEqual([]);
+    expect(migrated.data.dailyResults).toEqual([]);
     expect(storage.getItem(repository.key)).toBe(raw);
     expect(repository.matchesSnapshot(migrated)).toBe(true);
     storage.failWrites = true;
@@ -134,7 +135,7 @@ describe('local snapshot persistence', () => {
     expect(storage.getItem(repository.key)).toBe(raw);
     storage.failWrites = false;
     repository.save({ ...migrated, revision: 8 }, 7);
-    expect(JSON.parse(storage.getItem(repository.key)!).schemaVersion).toBe(2);
+    expect(JSON.parse(storage.getItem(repository.key)!).schemaVersion).toBe(3);
     expect(repository.load()?.data.profile.avatarAssetId).toBe(avatarAssetId);
   });
 

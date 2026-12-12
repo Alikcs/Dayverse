@@ -15,6 +15,9 @@ export interface AppContextValue {
   saveHabit(draft: HabitDraft, id?: string): Promise<void>;
   deleteHabit(id: string): Promise<void>;
   setHabitCompletion(habitId: string, date: string, completed: boolean): Promise<void>;
+  ensureDaily(date: string, signId?: string | null): Promise<void>;
+  drawTarot(date: string): Promise<void>;
+  rollDice(date: string): Promise<void>;
   reset(): Promise<void>;
   reload(): Promise<void>;
   exportSnapshot(): void;

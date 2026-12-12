@@ -18,6 +18,8 @@ import { Avatar } from '../shared/ui/Avatar';
 import { useDay } from '../app/DayContext';
 import { DaySelector } from '../shared/ui/DaySelector';
 import { OverviewAgenda } from '../features/calendar/OverviewAgenda';
+import { DailyWidgets } from '../features/daily/DailyWidgets';
+import { HeroAffirmation } from '../features/daily/HeroAffirmation';
 
 export default function HomePage() {
   const { state, avatarUrl, dismissWelcome, updateSettings, saving, conflict } = useApp();
@@ -112,6 +114,7 @@ export default function HomePage() {
                     : ru.home.greeting(profile.displayName)}
                 </h2>
                 <p>{showIntroduction ? ru.home.firstVisitBenefit : ru.home.heroBody}</p>
+                <HeroAffirmation />
                 {showIntroduction ? (
                   <>
                     <div className="first-visit-actions">
@@ -262,6 +265,7 @@ export default function HomePage() {
           </div>
         </Card>
       </div>
+      <DailyWidgets />
       <p className="home-note">{ru.home.smallNote}</p>
     </div>
   );

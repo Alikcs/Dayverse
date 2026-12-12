@@ -10,6 +10,7 @@ import {
 import { DEFAULT_PRODUCT_NAME } from './constants';
 import { eventSchema } from './calendar';
 import { habitCheckSchema, habitSchema, isHabitScheduled } from './habits';
+import { dailyResultSchema } from './daily';
 
 const safeText = (limit: number) =>
   z
@@ -63,12 +64,19 @@ const legacySnapshotSchema = z
   })
   .strict();
 
-const snapshotSchema = legacySnapshotSchema.extend({
+const version2SnapshotSchema = legacySnapshotSchema.extend({
   schemaVersion: z.literal(2),
   data: legacySnapshotSchema.shape.data.extend({
     events: z.array(eventSchema).max(5000),
     habits: z.array(habitSchema).max(500),
     habitChecks: z.array(habitCheckSchema).max(100_000),
+  }),
+});
+
+const snapshotSchema = version2SnapshotSchema.extend({
+  schemaVersion: z.literal(3),
+  data: version2SnapshotSchema.shape.data.extend({
+    dailyResults: z.array(dailyResultSchema).max(5000),
   }),
 });
 
@@ -102,7 +110,8 @@ export function validateSnapshot(value: unknown, now = new Date()): Snapshot {
     typeof value === 'object' &&
     'schemaVersion' in value &&
     value.schemaVersion !== 1 &&
-    value.schemaVersion !== 2
+    value.schemaVersion !== 2 &&
+    value.schemaVersion !== 3
   ) {
     throw new ValidationError('Версия данных не поддерживается. Исходные данные сохранены.');
   }
@@ -119,16 +128,35 @@ export function validateSnapshot(value: unknown, now = new Date()): Snapshot {
       data: { ...legacy.data.data, events: [], habits: [], habitChecks: [] },
     };
   }
+  if (
+    canonical &&
+    typeof canonical === 'object' &&
+    'schemaVersion' in canonical &&
+    canonical.schemaVersion === 2
+  ) {
+    const version2 = version2SnapshotSchema.safeParse(canonical);
+    if (!version2.success)
+      throw new ValidationError(
+        'Структура прежних локальных данных повреждена. Исходные данные сохранены.',
+      );
+    canonical = {
+      ...version2.data,
+      schemaVersion: 3,
+      data: { ...version2.data.data, dailyResults: [] },
+    };
+  }
   const parsed = snapshotSchema.safeParse(canonical);
   if (!parsed.success)
     throw new ValidationError('Структура локальных данных повреждена. Исходные данные сохранены.');
   validateProfile(parsed.data.data.profile, parsed.data.data.settings.timeZone, now);
-  const { events, habits, habitChecks } = parsed.data.data;
+  const { events, habits, habitChecks, dailyResults } = parsed.data.data;
   if (
     new Set(events.map((event) => event.id)).size !== events.length ||
     new Set(habits.map((habit) => habit.id)).size !== habits.length
   )
     throw new ValidationError('Повторяющиеся идентификаторы записей. Исходные данные сохранены.');
+  if (new Set(dailyResults.map((result) => result.date)).size !== dailyResults.length)
+    throw new ValidationError('Повторяющиеся результаты дня. Исходные данные сохранены.');
   const byId = new Map(habits.map((habit) => [habit.id, habit]));
   const pairs = new Set<string>();
   const today = getToday(parsed.data.data.settings.timeZone, now);
@@ -158,7 +186,7 @@ export function validateSnapshot(value: unknown, now = new Date()): Snapshot {
 
 export function createSnapshot(now = new Date(), installationId = crypto.randomUUID()): Snapshot {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     revision: 0,
     updatedAt: now.toISOString(),
     installationId,
@@ -175,6 +203,7 @@ export function createSnapshot(now = new Date(), installationId = crypto.randomU
       events: [],
       habits: [],
       habitChecks: [],
+      dailyResults: [],
     },
   };
 }

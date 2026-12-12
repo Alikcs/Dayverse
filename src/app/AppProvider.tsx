@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { EventDraft, HabitDraft, Profile, Settings, Snapshot } from '../domain/models';
+import type {
+  DailyResult,
+  EventDraft,
+  HabitDraft,
+  Profile,
+  Settings,
+  Snapshot,
+} from '../domain/models';
 import { validateEventDraft } from '../domain/calendar';
+import { drawDailyTarot, ensureDailyResult, rollDailyDice } from '../domain/daily';
 import {
   normalizeSchedule,
   reviseHabit,
@@ -49,7 +57,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ? loadedAvatar.url
       : null;
   const conflictRef = useRef(false);
-  const savingRef = useRef(false);
+  const mutationQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingMutationsRef = useRef(0);
   const mounted = useRef(true);
   const services = useMemo(() => {
     const namespace = getStorageNamespace(window.location.pathname);
@@ -188,39 +197,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [services, state.data.profile.avatarAssetId]);
 
   const mutate = useCallback(
-    async (
+    (
       recipe: (current: Snapshot) => Promise<Snapshot> | Snapshot,
       allowConflict = false,
       afterCommit?: (committed: Snapshot) => Promise<void> | void,
     ) => {
-      if (savingRef.current) throw new Error('Дождитесь завершения текущего сохранения.');
-      if (conflictRef.current && !allowConflict)
-        throw new PersistenceError(
-          'Перечитайте данные, изменённые в другой вкладке, прежде чем сохранять.',
-          'conflict',
-        );
-      savingRef.current = true;
-      if (mounted.current) {
-        setSaving(true);
-        setError(null);
-      }
-      try {
-        await withWriteLock(async () => {
-          const current = stateRef.current;
-          const next = await recipe(current);
-          stateRef.current = next;
-          if (mounted.current) setState(next);
-          await afterCommit?.(next);
-        });
-      } catch (failure) {
-        if (failure instanceof PersistenceError && failure.code === 'conflict')
-          markConflict(failure.message);
-        else if (mounted.current) setError(messageOf(failure));
-        throw failure;
-      } finally {
-        savingRef.current = false;
-        if (mounted.current) setSaving(false);
-      }
+      pendingMutationsRef.current += 1;
+      if (mounted.current) setSaving(true);
+      const run = async () => {
+        try {
+          if (conflictRef.current && !allowConflict)
+            throw new PersistenceError(
+              'Перечитайте данные, изменённые в другой вкладке, прежде чем сохранять.',
+              'conflict',
+            );
+          if (mounted.current) setError(null);
+          await withWriteLock(async () => {
+            const current = stateRef.current;
+            const next = await recipe(current);
+            stateRef.current = next;
+            if (mounted.current) setState(next);
+            await afterCommit?.(next);
+          });
+        } catch (failure) {
+          if (failure instanceof PersistenceError && failure.code === 'conflict')
+            markConflict(failure.message);
+          else if (mounted.current) setError(messageOf(failure));
+          throw failure;
+        } finally {
+          pendingMutationsRef.current -= 1;
+          if (mounted.current) setSaving(pendingMutationsRef.current > 0);
+        }
+      };
+      const command = mutationQueueRef.current.then(run);
+      // One failure must not block later explicit attempts; each command still rejects to its caller.
+      mutationQueueRef.current = command.catch(() => undefined);
+      return command;
     },
     [markConflict, withWriteLock],
   );
@@ -404,6 +416,74 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [mutate, saveData],
   );
 
+  const saveDailyResult = useCallback(
+    (current: Snapshot, result: DailyResult): Snapshot => {
+      const previous = current.data.dailyResults.find((item) => item.date === result.date);
+      if (previous === result) return current;
+      return saveData(current, {
+        ...current.data,
+        dailyResults: previous
+          ? current.data.dailyResults.map((item) => (item.date === result.date ? result : item))
+          : [...current.data.dailyResults, result],
+      });
+    },
+    [saveData],
+  );
+
+  const ensureDaily = useCallback(
+    async (date: string, signId?: string | null) => {
+      await mutate((current) =>
+        saveDailyResult(
+          current,
+          ensureDailyResult(
+            current.data.dailyResults.find((item) => item.date === date),
+            date,
+            current.installationId,
+            signId,
+          ),
+        ),
+      );
+    },
+    [mutate, saveDailyResult],
+  );
+
+  const drawTarot = useCallback(
+    async (date: string) => {
+      await mutate((current) => {
+        const result = ensureDailyResult(
+          current.data.dailyResults.find((item) => item.date === date),
+          date,
+          current.installationId,
+        );
+        if (result.tarot) return current;
+        const randomUnit = crypto.getRandomValues(new Uint32Array(1))[0] / 0x1_0000_0000;
+        return saveDailyResult(
+          current,
+          drawDailyTarot(result, randomUnit, new Date().toISOString()),
+        );
+      });
+    },
+    [mutate, saveDailyResult],
+  );
+
+  const rollDice = useCallback(
+    async (date: string) => {
+      await mutate((current) => {
+        const result = ensureDailyResult(
+          current.data.dailyResults.find((item) => item.date === date),
+          date,
+          current.installationId,
+        );
+        const randomUnit = crypto.getRandomValues(new Uint32Array(1))[0] / 0x1_0000_0000;
+        return saveDailyResult(
+          current,
+          rollDailyDice(result, randomUnit, new Date().toISOString()),
+        );
+      });
+    },
+    [mutate, saveDailyResult],
+  );
+
   const reset = useCallback(async () => {
     await mutate(
       () => {
@@ -460,6 +540,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveHabit,
       deleteHabit,
       setHabitCompletion,
+      ensureDaily,
+      drawTarot,
+      rollDice,
       reset,
       reload,
       exportSnapshot,
@@ -480,6 +563,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveHabit,
       deleteHabit,
       setHabitCompletion,
+      ensureDaily,
+      drawTarot,
+      rollDice,
       reset,
       reload,
       exportSnapshot,
