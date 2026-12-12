@@ -111,7 +111,10 @@ test('новости загружаются только после подклю
   const research = article(page, RESEARCH);
   await expect(research).toContainText('Test Observatory');
   await expect(research).toContainText(NEWS_FIXTURE_PAYLOAD.results[0].summary);
-  await expect(research.locator('time')).toHaveAttribute('datetime', '2026-12-12T08:00:00.000Z');
+  await expect(research.getByLabel(/^Опубликовано:/)).toHaveAttribute(
+    'datetime',
+    '2026-12-12T08:00:00.000Z',
+  );
   const categories = research.getByRole('list', { name: 'Категории публикации', exact: true });
   await expect(categories.getByRole('listitem')).toHaveText(['Космос', 'Наука']);
   const original = research.getByRole('link', {

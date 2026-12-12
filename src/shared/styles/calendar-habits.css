@@ -193,6 +193,8 @@
   }
   .calendar-toolbar input[type='number'] {
     width: 87px;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
     min-height: 42px;
     padding: 8px 10px;
     font-size: 0.9375rem;

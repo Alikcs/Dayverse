@@ -8,6 +8,8 @@
 
 Фактические команды, результаты и границы проверок — в [TESTING.md](TESTING.md); последовательные блоки — в [журнале этапа 3](docs/STAGE3_PROGRESS.md). Исторические снимки этапа 2: [ПК](docs/screenshots/stage2-home-desktop.png), [телефон](docs/screenshots/stage2-home-mobile.png), [тёмный профиль](docs/screenshots/stage2-profile-dark.png).
 
+Текущие снимки на явно тестовом профиле: [главная на ПК](docs/screenshots/stage3-home-desktop.png), [телефон](docs/screenshots/stage3-home-mobile.png), [календарь на планшете](docs/screenshots/stage3-calendar-tablet.png), [привычки в тёмной теме](docs/screenshots/stage3-habits-dark.png). Сверка готовности и ограничения — [STAGE3_ACCEPTANCE](docs/STAGE3_ACCEPTANCE.md).
+
 ## Что работает
 
 - Адаптивная главная с текущей датой, реальными интересами и заполненностью профиля.
@@ -39,6 +41,7 @@ npm.cmd run dev
 ```powershell
 npm.cmd run typecheck
 npm.cmd run test:unit -- --run
+npm.cmd run test:recommendations
 npm.cmd run build
 npm.cmd run preview
 ```

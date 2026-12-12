@@ -110,7 +110,9 @@ describe('transparent recommendation weights', () => {
       'snapi:3',
     ]);
     expect(ranked.every(({ explanation }) => explanation.freshness === 0)).toBe(true);
-    expect(rankNews([old, ...undated.toReversed()], [], createNewsState(now), now)).toEqual(ranked);
+    expect(rankNews([old, ...[...undated].reverse()], [], createNewsState(now), now)).toEqual(
+      ranked,
+    );
   });
 
   it('uses the exact state signal, with dislike dominating every positive state', () => {

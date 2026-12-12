@@ -142,13 +142,11 @@ test('аватар сохраняется в IndexedDB и удаляется', a
 test('ошибочный необязательный файл можно отменить и сохранить профиль', async ({ page }) => {
   await page.goto('/#/profile');
   await page.getByLabel('Как к вам обращаться?').fill('Тест отмены файла');
-  await page
-    .locator('input[type="file"]')
-    .setInputFiles({
-      name: 'unsupported.svg',
-      mimeType: 'image/svg+xml',
-      buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
-    });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'unsupported.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
+  });
   await expect(page.getByRole('alert')).toBeVisible();
   await page.getByRole('button', { name: 'Отменить выбор фото', exact: true }).click();
   await page.getByRole('button', { name: 'Сохранить изменения', exact: true }).click();
