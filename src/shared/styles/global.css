@@ -1089,6 +1089,49 @@
     color: var(--color-hero-muted);
     margin: 6px 0 18px;
   }
+  .day-card__daily-context {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .day-card--welcome .day-card__bottom {
+    max-width: min(100%, 520px);
+  }
+  .first-visit-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
+  .first-visit-cta {
+    min-height: 56px;
+    padding: 14px 22px;
+    gap: 10px;
+    font-size: 1rem;
+    font-weight: 650;
+    box-shadow: 0 7px 22px rgb(11 5 23 / 0.2);
+  }
+  .first-visit-skip {
+    min-height: 44px;
+    padding: 10px 8px;
+    color: var(--color-hero-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font-size: 0.875rem;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .first-visit-skip:hover:not(:disabled) {
+    color: var(--color-hero-text);
+    background: rgb(255 255 255 / 0.06);
+  }
+  .day-card__bottom .first-visit-optional {
+    margin: 13px 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
   .orbit-art {
     position: absolute;
     z-index: 1;
@@ -2182,6 +2225,18 @@
     }
   }
   @media (max-width: 560px) {
+    .first-visit-actions {
+      align-items: stretch;
+      gap: 6px;
+    }
+    .first-visit-cta,
+    .first-visit-skip {
+      width: 100%;
+    }
+    .first-visit-cta {
+      padding-right: 16px;
+      padding-left: 16px;
+    }
     .bento-grid {
       grid-template-columns: minmax(0, 1fr);
     }

@@ -45,6 +45,8 @@ export default function HomePage() {
     { label: ru.home.interests, filled: profile.interestCategoryIds.length > 0 },
   ];
   const completed = details.filter((detail) => detail.filled).length;
+  const hasProfileDetails = completed > 0;
+  const showIntroduction = !hasProfileDetails && !onboardingDismissed;
   const interests = INTERESTS.filter((item) => profile.interestCategoryIds.includes(item.id));
 
   return (
@@ -82,7 +84,10 @@ export default function HomePage() {
         </section>
       )}
       <div className="bento-grid">
-        <section className="day-card" aria-label={ru.home.today}>
+        <section
+          className={`day-card ${showIntroduction ? 'day-card--welcome' : ''}`}
+          aria-label={ru.home.today}
+        >
           <div className="day-card__content">
             <p className="day-card__eyebrow">
               <span aria-hidden="true" />
@@ -95,13 +100,41 @@ export default function HomePage() {
                 <small>{weekday}</small>
               </div>
             </div>
-            <div className="day-card__bottom">
-              <h2>{ru.home.greeting(profile.displayName)}</h2>
-              <p>{ru.home.heroBody}</p>
-              <Link className="button button--light button--small" to="/profile">
-                <UserRound size={16} aria-hidden="true" />
-                {profile.displayName ? ru.home.openProfile : ru.home.setupProfile}
-              </Link>
+            <div className="day-card__daily-context">
+              <div className="day-card__bottom">
+                <h2>
+                  {showIntroduction
+                    ? ru.home.firstVisitTitle
+                    : ru.home.greeting(profile.displayName)}
+                </h2>
+                <p>{showIntroduction ? ru.home.firstVisitBenefit : ru.home.heroBody}</p>
+                {showIntroduction ? (
+                  <>
+                    <div className="first-visit-actions">
+                      <Link className="button button--light first-visit-cta" to="/profile">
+                        <UserRound size={20} aria-hidden="true" />
+                        {ru.home.setupProfile}
+                      </Link>
+                      <button
+                        className="first-visit-skip"
+                        type="button"
+                        disabled={saving || conflict}
+                        onClick={() => {
+                          void dismissWelcome().catch(() => undefined);
+                        }}
+                      >
+                        {ru.home.skipProfile}
+                      </button>
+                    </div>
+                    <p className="first-visit-optional">{ru.home.profileOptional}</p>
+                  </>
+                ) : (
+                  <Link className="button button--light button--small" to="/profile">
+                    <UserRound size={16} aria-hidden="true" />
+                    {ru.home.openProfile}
+                  </Link>
+                )}
+              </div>
             </div>
           </div>
           <div className="orbit-art" aria-hidden="true">
@@ -132,7 +165,7 @@ export default function HomePage() {
           <div className="profile-summary__identity">
             <Avatar src={avatarUrl} name={profile.displayName} size="large" />
             <div>
-              <h2>{profile.displayName || ru.home.setupProfile}</h2>
+              <h2>{profile.displayName || ru.home.profilePlaceholder}</h2>
               <p>{ru.home.completed(completed)}</p>
             </div>
           </div>
