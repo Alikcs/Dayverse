@@ -9,6 +9,13 @@ import type {
 } from '../domain/models';
 import { validateEventDraft } from '../domain/calendar';
 import { drawDailyTarot, ensureDailyResult, rollDailyDice } from '../domain/daily';
+import type { NewsArticle, NewsPersonalization, NewsVote } from '../domain/newsTypes';
+import {
+  recordNewsViewState,
+  registerNewsFeedState,
+  setNewsBookmarkState,
+  setNewsVoteState,
+} from '../domain/news';
 import {
   normalizeSchedule,
   reviseHabit,
@@ -484,6 +491,79 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [mutate, saveDailyResult],
   );
 
+  const saveNewsState = useCallback(
+    (current: Snapshot, newsState: NewsPersonalization): Snapshot =>
+      newsState === current.data.newsState
+        ? current
+        : saveData(current, { ...current.data, newsState }),
+    [saveData],
+  );
+
+  const registerNewsFeed = useCallback(
+    async (articles: NewsArticle[], aliases: Record<string, string>, rankingAt: string) => {
+      await mutate((current) =>
+        saveNewsState(
+          current,
+          registerNewsFeedState(current.data.newsState, articles, aliases, rankingAt),
+        ),
+      );
+    },
+    [mutate, saveNewsState],
+  );
+
+  const recordNewsView = useCallback(
+    async (article: NewsArticle) => {
+      await mutate((current) =>
+        saveNewsState(
+          current,
+          recordNewsViewState(
+            current.data.newsState,
+            article,
+            new Date().toISOString(),
+            crypto.randomUUID(),
+          ),
+        ),
+      );
+    },
+    [mutate, saveNewsState],
+  );
+
+  const setNewsVote = useCallback(
+    async (article: NewsArticle | string, vote: NewsVote) => {
+      await mutate((current) =>
+        saveNewsState(
+          current,
+          setNewsVoteState(
+            current.data.newsState,
+            article,
+            vote,
+            new Date().toISOString(),
+            crypto.randomUUID(),
+          ),
+        ),
+      );
+    },
+    [mutate, saveNewsState],
+  );
+
+  const setNewsBookmark = useCallback(
+    async (article: NewsArticle, saved: boolean) => {
+      await mutate((current) =>
+        saveNewsState(
+          current,
+          setNewsBookmarkState(
+            current.data.newsState,
+            article,
+            saved,
+            new Date().toISOString(),
+            crypto.randomUUID(),
+          ),
+        ),
+      );
+    },
+    [mutate, saveNewsState],
+  );
+
   const reset = useCallback(async () => {
     await mutate(
       () => {
@@ -543,6 +623,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ensureDaily,
       drawTarot,
       rollDice,
+      registerNewsFeed,
+      recordNewsView,
+      setNewsVote,
+      setNewsBookmark,
       reset,
       reload,
       exportSnapshot,
@@ -566,6 +650,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ensureDaily,
       drawTarot,
       rollDice,
+      registerNewsFeed,
+      recordNewsView,
+      setNewsVote,
+      setNewsBookmark,
       reset,
       reload,
       exportSnapshot,

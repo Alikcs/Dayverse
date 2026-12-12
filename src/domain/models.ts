@@ -1,3 +1,5 @@
+import type { NewsPersonalization } from './newsTypes';
+
 export interface Profile {
   displayName: string;
   birthDate: string | null;
@@ -17,7 +19,7 @@ export interface Settings {
 }
 
 export interface Snapshot {
-  schemaVersion: 3;
+  schemaVersion: 4;
   revision: number;
   updatedAt: string;
   installationId: string;
@@ -29,6 +31,7 @@ export interface Snapshot {
     habits: Habit[];
     habitChecks: HabitCheck[];
     dailyResults: DailyResult[];
+    newsState: NewsPersonalization;
   };
 }
 

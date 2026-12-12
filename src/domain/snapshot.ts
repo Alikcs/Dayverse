@@ -11,6 +11,7 @@ import { DEFAULT_PRODUCT_NAME } from './constants';
 import { eventSchema } from './calendar';
 import { habitCheckSchema, habitSchema, isHabitScheduled } from './habits';
 import { dailyResultSchema } from './daily';
+import { createNewsState, newsStateSchema } from './news';
 
 const safeText = (limit: number) =>
   z
@@ -73,11 +74,16 @@ const version2SnapshotSchema = legacySnapshotSchema.extend({
   }),
 });
 
-const snapshotSchema = version2SnapshotSchema.extend({
+const version3SnapshotSchema = version2SnapshotSchema.extend({
   schemaVersion: z.literal(3),
   data: version2SnapshotSchema.shape.data.extend({
     dailyResults: z.array(dailyResultSchema).max(5000),
   }),
+});
+
+const snapshotSchema = version3SnapshotSchema.extend({
+  schemaVersion: z.literal(4),
+  data: version3SnapshotSchema.shape.data.extend({ newsState: newsStateSchema }),
 });
 
 export class ValidationError extends Error {
@@ -111,7 +117,8 @@ export function validateSnapshot(value: unknown, now = new Date()): Snapshot {
     'schemaVersion' in value &&
     value.schemaVersion !== 1 &&
     value.schemaVersion !== 2 &&
-    value.schemaVersion !== 3
+    value.schemaVersion !== 3 &&
+    value.schemaVersion !== 4
   ) {
     throw new ValidationError('Версия данных не поддерживается. Исходные данные сохранены.');
   }
@@ -143,6 +150,23 @@ export function validateSnapshot(value: unknown, now = new Date()): Snapshot {
       ...version2.data,
       schemaVersion: 3,
       data: { ...version2.data.data, dailyResults: [] },
+    };
+  }
+  if (
+    canonical &&
+    typeof canonical === 'object' &&
+    'schemaVersion' in canonical &&
+    canonical.schemaVersion === 3
+  ) {
+    const version3 = version3SnapshotSchema.safeParse(canonical);
+    if (!version3.success)
+      throw new ValidationError(
+        'Структура прежних локальных данных повреждена. Исходные данные сохранены.',
+      );
+    canonical = {
+      ...version3.data,
+      schemaVersion: 4,
+      data: { ...version3.data.data, newsState: createNewsState(version3.data.updatedAt) },
     };
   }
   const parsed = snapshotSchema.safeParse(canonical);
@@ -186,7 +210,7 @@ export function validateSnapshot(value: unknown, now = new Date()): Snapshot {
 
 export function createSnapshot(now = new Date(), installationId = crypto.randomUUID()): Snapshot {
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     revision: 0,
     updatedAt: now.toISOString(),
     installationId,
@@ -204,6 +228,7 @@ export function createSnapshot(now = new Date(), installationId = crypto.randomU
       habits: [],
       habitChecks: [],
       dailyResults: [],
+      newsState: createNewsState(now.toISOString()),
     },
   };
 }

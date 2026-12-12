@@ -10,6 +10,7 @@ import { applyTheme } from './theme';
 import { appConfig } from './config';
 import { useResolvedTheme } from './useResolvedTheme';
 import { DayProvider } from './DayProvider';
+import { NewsProvider } from './NewsProvider';
 
 const HomePage = lazy(() => import('../pages/HomePage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage'));
@@ -17,6 +18,7 @@ const SettingsPage = lazy(() => import('../pages/SettingsPage'));
 const CalendarPage = lazy(() => import('../pages/CalendarPage'));
 const HabitsPage = lazy(() => import('../pages/HabitsPage'));
 const DailyPage = lazy(() => import('../pages/DailyPage'));
+const NewsPage = lazy(() => import('../pages/NewsPage'));
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -111,32 +113,35 @@ function ReadyApp() {
   return (
     <HashRouter>
       <DayProvider>
-        <RouteFocus />
-        <Suspense fallback={<Loading />}>
-          <Routes>
-            <Route element={<AppShell />}>
-              <Route index element={<HomePage />} />
-              <Route path="profile" element={<ProfilePage />} />
-              <Route path="settings" element={<SettingsPage />} />
-              <Route path="calendar" element={<CalendarPage />} />
-              <Route path="habits" element={<HabitsPage />} />
-              <Route path="daily" element={<DailyPage />} />
-              <Route
-                path="*"
-                element={
-                  <section className="card">
-                    <p className="eyebrow">404</p>
-                    <h1>{appCopy.unknownTitle}</h1>
-                    <p>{appCopy.unknownText}</p>
-                    <Link className="button button-primary" to="/">
-                      {appCopy.home}
-                    </Link>
-                  </section>
-                }
-              />
-            </Route>
-          </Routes>
-        </Suspense>
+        <NewsProvider>
+          <RouteFocus />
+          <Suspense fallback={<Loading />}>
+            <Routes>
+              <Route element={<AppShell />}>
+                <Route index element={<HomePage />} />
+                <Route path="profile" element={<ProfilePage />} />
+                <Route path="settings" element={<SettingsPage />} />
+                <Route path="calendar" element={<CalendarPage />} />
+                <Route path="habits" element={<HabitsPage />} />
+                <Route path="daily" element={<DailyPage />} />
+                <Route path="news" element={<NewsPage />} />
+                <Route
+                  path="*"
+                  element={
+                    <section className="card">
+                      <p className="eyebrow">404</p>
+                      <h1>{appCopy.unknownTitle}</h1>
+                      <p>{appCopy.unknownText}</p>
+                      <Link className="button button-primary" to="/">
+                        {appCopy.home}
+                      </Link>
+                    </section>
+                  }
+                />
+              </Route>
+            </Routes>
+          </Suspense>
+        </NewsProvider>
       </DayProvider>
     </HashRouter>
   );

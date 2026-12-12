@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSnapshot, validateProfile, validateSettings, validateSnapshot } from './snapshot';
 import { drawDailyTarot, ensureDailyResult, rollDailyDice } from './daily';
+import { createNewsState } from './news';
 
 const now = new Date('2026-12-09T12:00:00Z');
 const id = 'a4d25b7f-ecdf-4b99-949a-78c95c21f55f';
@@ -11,8 +12,9 @@ describe('snapshot schemas', () => {
     expect(validateSnapshot(snapshot, now)).toEqual(snapshot);
     expect(snapshot.data.profile.displayName).toBe('');
     expect(snapshot.data.settings.theme).toBe('system');
-    expect(snapshot.schemaVersion).toBe(3);
+    expect(snapshot.schemaVersion).toBe(4);
     expect(snapshot.data.dailyResults).toEqual([]);
+    expect(snapshot.data.newsState).toEqual(createNewsState(now.toISOString()));
   });
 
   it('rejects future birthday, duplicated and unknown interests', () => {
@@ -166,7 +168,7 @@ describe('snapshot schemas', () => {
 
   it('migrates schema 2 in memory preserving personal records, IDs and revision metadata', () => {
     const current = createSnapshot(now, id);
-    const { dailyResults: _dailyResults, ...oldData } = current.data;
+    const { dailyResults: _dailyResults, newsState: _newsState, ...oldData } = current.data;
     const legacy = {
       ...current,
       schemaVersion: 2,
@@ -211,8 +213,8 @@ describe('snapshot schemas', () => {
     const migrated = validateSnapshot(legacy, now);
     expect(migrated).toEqual({
       ...legacy,
-      schemaVersion: 3,
-      data: { ...legacy.data, dailyResults: [] },
+      schemaVersion: 4,
+      data: { ...legacy.data, dailyResults: [], newsState: createNewsState(legacy.updatedAt) },
     });
     expect(JSON.stringify(legacy)).toBe(original);
     expect(() =>
@@ -276,5 +278,52 @@ describe('snapshot schemas', () => {
     expect(() => validateSnapshot(withResults(dates), now)).toThrow('повреждена');
     const { dailyResults: _dailyResults, ...missingDaily } = snapshot.data;
     expect(() => validateSnapshot({ ...snapshot, data: missingDaily }, now)).toThrow('повреждена');
+  });
+
+  it('migrates schema 3 without changing daily results or revision and rejects unknown old fields', () => {
+    const snapshot = createSnapshot(now, id);
+    const { newsState: _newsState, ...version3Data } = snapshot.data;
+    const daily = rollDailyDice(
+      drawDailyTarot(
+        ensureDailyResult(undefined, '2026-12-09', id, 'aries'),
+        0.1,
+        now.toISOString(),
+      ),
+      0.9,
+      now.toISOString(),
+    );
+    const legacy = {
+      ...snapshot,
+      schemaVersion: 3,
+      revision: 23,
+      data: { ...version3Data, dailyResults: [daily] },
+    };
+    const raw = JSON.stringify(legacy);
+    const migrated = validateSnapshot(legacy, now);
+    expect(migrated).toEqual({
+      ...legacy,
+      schemaVersion: 4,
+      data: { ...legacy.data, newsState: createNewsState(legacy.updatedAt) },
+    });
+    expect(validateSnapshot(legacy, new Date('2026-12-11T12:00:00Z'))).toEqual(migrated);
+    expect(JSON.stringify(legacy)).toBe(raw);
+    expect(() =>
+      validateSnapshot(
+        { ...legacy, data: { ...legacy.data, newsState: createNewsState(now.toISOString()) } },
+        now,
+      ),
+    ).toThrow('повреждена');
+    expect(() =>
+      validateSnapshot(
+        {
+          ...snapshot,
+          data: {
+            ...snapshot.data,
+            newsState: { ...snapshot.data.newsState, algorithmVersion: 2 },
+          },
+        },
+        now,
+      ),
+    ).toThrow('повреждена');
   });
 });

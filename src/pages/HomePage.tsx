@@ -20,6 +20,7 @@ import { DaySelector } from '../shared/ui/DaySelector';
 import { OverviewAgenda } from '../features/calendar/OverviewAgenda';
 import { DailyWidgets } from '../features/daily/DailyWidgets';
 import { HeroAffirmation } from '../features/daily/HeroAffirmation';
+import { NewsPreview } from '../features/news/NewsPreview';
 
 export default function HomePage() {
   const { state, avatarUrl, dismissWelcome, updateSettings, saving, conflict } = useApp();
@@ -267,6 +268,7 @@ export default function HomePage() {
       </div>
       <DailyWidgets />
       <p className="home-note">{ru.home.smallNote}</p>
+      <NewsPreview />
     </div>
   );
 }

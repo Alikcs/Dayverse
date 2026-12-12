@@ -8,6 +8,7 @@ import {
   House,
   LockKeyhole,
   Moon,
+  Newspaper,
   Settings2,
   Sparkle,
   Sparkles,
@@ -19,6 +20,7 @@ import { useResolvedTheme } from '../../app/useResolvedTheme';
 import { ru } from '../i18n/ru';
 import { calendarHabits } from '../i18n/calendarHabits';
 import { daily } from '../i18n/daily';
+import { news } from '../i18n/news';
 import { Avatar } from './Avatar';
 import { Notice } from './Notice';
 import { Button } from './Button';
@@ -29,6 +31,7 @@ const navigation = [
   { to: '/', label: ru.app.overview, Icon: House },
   { to: '/calendar', label: calendarHabits.nav.calendar, Icon: CalendarDays },
   { to: '/habits', label: calendarHabits.nav.habits, Icon: CircleCheck },
+  { to: '/news', label: news.nav, Icon: Newspaper },
   { to: '/daily', label: daily.nav, Icon: Sparkles },
   { to: '/profile', label: ru.app.profile, Icon: UserRound },
   { to: '/settings', label: ru.app.settings, Icon: Settings2 },
@@ -190,7 +193,7 @@ export default function AppShell() {
         </motion.main>
       </div>
       <nav className="mobile-nav" aria-label={ru.app.mobileNavigation}>
-        {navigation.slice(0, 3).map(({ to, label, Icon }) => (
+        {navigation.slice(0, 4).map(({ to, label, Icon }) => (
           <NavLink
             key={to}
             to={to}
