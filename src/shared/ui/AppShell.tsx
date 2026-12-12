@@ -1,17 +1,32 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { House, LockKeyhole, Moon, Settings2, Sparkle, Sun, UserRound } from 'lucide-react';
+import {
+  CalendarDays,
+  CircleCheck,
+  Ellipsis,
+  House,
+  LockKeyhole,
+  Moon,
+  Settings2,
+  Sparkle,
+  Sun,
+  UserRound,
+} from 'lucide-react';
 import { useApp } from '../../app/AppContext';
 import { useResolvedTheme } from '../../app/useResolvedTheme';
 import { ru } from '../i18n/ru';
+import { calendarHabits } from '../i18n/calendarHabits';
 import { Avatar } from './Avatar';
 import { Notice } from './Notice';
 import { Button } from './Button';
 import { useToday } from './useToday';
+import { Dialog } from './Dialog';
 
 const navigation = [
   { to: '/', label: ru.app.overview, Icon: House },
+  { to: '/calendar', label: calendarHabits.nav.calendar, Icon: CalendarDays },
+  { to: '/habits', label: calendarHabits.nav.habits, Icon: CircleCheck },
   { to: '/profile', label: ru.app.profile, Icon: UserRound },
   { to: '/settings', label: ru.app.settings, Icon: Settings2 },
 ];
@@ -23,6 +38,7 @@ export default function AppShell() {
   const { pathname } = useLocation();
   const reduceMotion = useReducedMotion();
   const mainRef = useRef<HTMLElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const { now } = useToday(settings.timeZone);
   const date = new Intl.DateTimeFormat('ru-RU', {
     day: 'numeric',
@@ -171,7 +187,7 @@ export default function AppShell() {
         </motion.main>
       </div>
       <nav className="mobile-nav" aria-label={ru.app.mobileNavigation}>
-        {navigation.map(({ to, label, Icon }) => (
+        {navigation.slice(0, 3).map(({ to, label, Icon }) => (
           <NavLink
             key={to}
             to={to}
@@ -184,7 +200,33 @@ export default function AppShell() {
             <span>{label}</span>
           </NavLink>
         ))}
+        <button
+          className={`mobile-nav__link ${pathname === '/profile' || pathname === '/settings' ? 'mobile-nav__link--active' : ''}`}
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen(true)}
+        >
+          <Ellipsis size={21} strokeWidth={1.7} aria-hidden="true" />
+          <span>{calendarHabits.nav.more}</span>
+        </button>
       </nav>
+      <Dialog
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        title={calendarHabits.nav.moreTitle}
+      >
+        <nav className="more-menu-links" aria-label={calendarHabits.nav.moreTitle}>
+          <Link to="/profile" onClick={() => setMoreOpen(false)}>
+            <UserRound size={20} aria-hidden="true" />
+            {ru.app.profile}
+          </Link>
+          <Link to="/settings" onClick={() => setMoreOpen(false)}>
+            <Settings2 size={20} aria-hidden="true" />
+            {ru.app.settings}
+          </Link>
+        </nav>
+      </Dialog>
     </div>
   );
 }

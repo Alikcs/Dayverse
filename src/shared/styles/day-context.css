@@ -1,0 +1,101 @@
+@layer components {
+  .overview-agenda {
+    grid-column: span 6;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .overview-agenda > .text-link {
+    margin-top: auto;
+    padding-top: 8px;
+  }
+  .overview-events {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+  }
+  .overview-events li {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+  }
+  .overview-events time {
+    color: var(--color-accent);
+    min-width: 62px;
+    font-size: 0.875rem;
+  }
+  .overview-events li > span {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .day-selector {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 16px 20px;
+    margin-bottom: 24px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .day-selector__date {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--color-accent);
+  }
+  .day-selector__date label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    margin-bottom: 4px;
+  }
+  .day-selector__date input[type='date'] {
+    width: 170px;
+    min-height: 40px;
+    padding: 6px 10px;
+  }
+  .day-selector__label {
+    flex: 1;
+    text-transform: capitalize;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+  }
+  .day-selector__label span {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 3px 8px;
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+    border-radius: 8px;
+  }
+  @media (max-width: 600px) {
+    .day-selector {
+      padding: 14px;
+      gap: 12px;
+    }
+    .day-selector__label {
+      flex-basis: 100%;
+      order: 3;
+    }
+    .day-selector .button {
+      margin-left: auto;
+    }
+    .day-selector__date {
+      gap: 8px;
+    }
+  }
+  @media (max-width: 1199px) {
+    .overview-agenda {
+      grid-column: span 4;
+    }
+  }
+  @media (max-width: 767px) {
+    .overview-agenda {
+      grid-column: 1/-1;
+    }
+  }
+}

@@ -15,28 +15,31 @@ import { INTERESTS } from '../domain/profile';
 import { ru } from '../shared/i18n/ru';
 import { Card } from '../shared/ui/Card';
 import { Avatar } from '../shared/ui/Avatar';
-import { useToday } from '../shared/ui/useToday';
+import { useDay } from '../app/DayContext';
+import { DaySelector } from '../shared/ui/DaySelector';
+import { OverviewAgenda } from '../features/calendar/OverviewAgenda';
 
 export default function HomePage() {
   const { state, avatarUrl, dismissWelcome, updateSettings, saving, conflict } = useApp();
   const { profile, settings, onboardingDismissed } = state.data;
-  const { now } = useToday(settings.timeZone);
+  const { selectedDate, today } = useDay();
+  const now = new Date(`${selectedDate}T12:00:00Z`);
   const reduced = useReducedMotion();
   const date = new Intl.DateTimeFormat('ru-RU', {
     day: '2-digit',
-    timeZone: settings.timeZone,
+    timeZone: 'UTC',
   }).format(now);
   const month =
-    new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: settings.timeZone })
+    new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' })
       .formatToParts(now)
       .find((part) => part.type === 'month')?.value ?? '';
   const weekday = new Intl.DateTimeFormat('ru-RU', {
     weekday: 'long',
-    timeZone: settings.timeZone,
+    timeZone: 'UTC',
   }).format(now);
   const year = new Intl.DateTimeFormat('ru-RU', {
     year: 'numeric',
-    timeZone: settings.timeZone,
+    timeZone: 'UTC',
   }).format(now);
   const details = [
     { label: ru.home.name, filled: Boolean(profile.displayName.trim()) },
@@ -83,15 +86,16 @@ export default function HomePage() {
           </button>
         </section>
       )}
+      <DaySelector compact />
       <div className="bento-grid">
         <section
           className={`day-card ${showIntroduction ? 'day-card--welcome' : ''}`}
-          aria-label={ru.home.today}
+          aria-label={selectedDate === today ? ru.home.today : 'Выбранный день'}
         >
           <div className="day-card__content">
             <p className="day-card__eyebrow">
               <span aria-hidden="true" />
-              {ru.home.today} · {year}
+              {selectedDate === today ? ru.home.today : 'Выбранный день'} · {year}
             </p>
             <div className="day-card__date">
               <strong>{date}</strong>
@@ -195,6 +199,7 @@ export default function HomePage() {
             {completed ? ru.common.edit : ru.home.openProfile}
           </Link>
         </Card>
+        <OverviewAgenda />
         <Card className="interests-card">
           <div className="card__kicker">
             <span>{ru.home.interestsTitle}</span>

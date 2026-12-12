@@ -8,6 +8,8 @@ import {
   parseLocalDate,
 } from './profile';
 import { DEFAULT_PRODUCT_NAME } from './constants';
+import { eventSchema } from './calendar';
+import { habitCheckSchema, habitSchema, isHabitScheduled } from './habits';
 
 const safeText = (limit: number) =>
   z
@@ -45,7 +47,7 @@ const settingsSchema = z
   })
   .strict();
 
-const snapshotSchema = z
+const legacySnapshotSchema = z
   .object({
     schemaVersion: z.literal(1),
     revision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
@@ -60,6 +62,15 @@ const snapshotSchema = z
       .strict(),
   })
   .strict();
+
+const snapshotSchema = legacySnapshotSchema.extend({
+  schemaVersion: z.literal(2),
+  data: legacySnapshotSchema.shape.data.extend({
+    events: z.array(eventSchema).max(5000),
+    habits: z.array(habitSchema).max(500),
+    habitChecks: z.array(habitCheckSchema).max(100_000),
+  }),
+});
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -86,19 +97,68 @@ export function validateSettings(settings: Settings): Settings {
 }
 
 export function validateSnapshot(value: unknown, now = new Date()): Snapshot {
-  if (value && typeof value === 'object' && 'schemaVersion' in value && value.schemaVersion !== 1) {
+  if (
+    value &&
+    typeof value === 'object' &&
+    'schemaVersion' in value &&
+    value.schemaVersion !== 1 &&
+    value.schemaVersion !== 2
+  ) {
     throw new ValidationError('Версия данных не поддерживается. Исходные данные сохранены.');
   }
-  const parsed = snapshotSchema.safeParse(value);
+  let canonical = value;
+  if (value && typeof value === 'object' && 'schemaVersion' in value && value.schemaVersion === 1) {
+    const legacy = legacySnapshotSchema.safeParse(value);
+    if (!legacy.success)
+      throw new ValidationError(
+        'Структура прежних локальных данных повреждена. Исходные данные сохранены.',
+      );
+    canonical = {
+      ...legacy.data,
+      schemaVersion: 2,
+      data: { ...legacy.data.data, events: [], habits: [], habitChecks: [] },
+    };
+  }
+  const parsed = snapshotSchema.safeParse(canonical);
   if (!parsed.success)
     throw new ValidationError('Структура локальных данных повреждена. Исходные данные сохранены.');
   validateProfile(parsed.data.data.profile, parsed.data.data.settings.timeZone, now);
+  const { events, habits, habitChecks } = parsed.data.data;
+  if (
+    new Set(events.map((event) => event.id)).size !== events.length ||
+    new Set(habits.map((habit) => habit.id)).size !== habits.length
+  )
+    throw new ValidationError('Повторяющиеся идентификаторы записей. Исходные данные сохранены.');
+  const byId = new Map(habits.map((habit) => [habit.id, habit]));
+  const pairs = new Set<string>();
+  const today = getToday(parsed.data.data.settings.timeZone, now);
+  for (const check of habitChecks) {
+    const habit = byId.get(check.habitId);
+    const pair = `${check.habitId}|${check.date}`;
+    const completionInstant = new Date(check.completedAt);
+    const lastAllowedDate = check.timeZoneAtCompletion
+      ? getToday(check.timeZoneAtCompletion, completionInstant)
+      : today;
+    const futureInstant =
+      check.timeZoneAtCompletion !== undefined && completionInstant.getTime() > now.getTime();
+    if (
+      !habit ||
+      pairs.has(pair) ||
+      check.date > lastAllowedDate ||
+      futureInstant ||
+      !isHabitScheduled(habit, check.date)
+    )
+      throw new ValidationError(
+        'История привычек содержит неверную дату, ссылку или повтор. Исходные данные сохранены.',
+      );
+    pairs.add(pair);
+  }
   return parsed.data;
 }
 
 export function createSnapshot(now = new Date(), installationId = crypto.randomUUID()): Snapshot {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: 0,
     updatedAt: now.toISOString(),
     installationId,
@@ -112,6 +172,9 @@ export function createSnapshot(now = new Date(), installationId = crypto.randomU
         timeZone: getDefaultTimeZone(),
       },
       onboardingDismissed: false,
+      events: [],
+      habits: [],
+      habitChecks: [],
     },
   };
 }

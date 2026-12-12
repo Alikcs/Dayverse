@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import App from './app/App';
 import { bootstrapTheme } from './app/theme';
 import './shared/styles/global.css';
+import './shared/styles/day-context.css';
+import './shared/styles/calendar-habits.css';
 
 bootstrapTheme();
 createRoot(document.getElementById('root')!).render(

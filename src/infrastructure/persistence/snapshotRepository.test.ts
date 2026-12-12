@@ -97,4 +97,61 @@ describe('local snapshot persistence', () => {
     expect(repository.replaceForReset(initial)).toEqual(initial);
     expect(repository.load()).toEqual(initial);
   });
+
+  it('migrates schema 1 in memory preserving profile/avatar/namespace and upgrades on first atomic save', () => {
+    const { repository, storage, initial } = setup();
+    const avatarAssetId = '1c120f0b-9fc9-4be7-82f7-457e0ca1ecf3';
+    const legacy = {
+      ...initial,
+      schemaVersion: 1,
+      revision: 7,
+      data: {
+        profile: {
+          ...initial.data.profile,
+          displayName: 'Анна',
+          avatarAssetId,
+          interestCategoryIds: ['science'],
+        },
+        settings: initial.data.settings,
+        onboardingDismissed: true,
+      },
+    };
+    const raw = JSON.stringify(legacy);
+    storage.setItem(repository.key, raw);
+    const migrated = repository.load()!;
+    expect(migrated.schemaVersion).toBe(2);
+    expect(migrated.revision).toBe(7);
+    expect(migrated.installationId).toBe(legacy.installationId);
+    expect(migrated.updatedAt).toBe(legacy.updatedAt);
+    expect(migrated.data.profile).toEqual(legacy.data.profile);
+    expect(migrated.data.events).toEqual([]);
+    expect(migrated.data.habits).toEqual([]);
+    expect(migrated.data.habitChecks).toEqual([]);
+    expect(storage.getItem(repository.key)).toBe(raw);
+    expect(repository.matchesSnapshot(migrated)).toBe(true);
+    storage.failWrites = true;
+    expect(() => repository.save({ ...migrated, revision: 8 }, 7)).toThrow('не сохранены');
+    expect(storage.getItem(repository.key)).toBe(raw);
+    storage.failWrites = false;
+    repository.save({ ...migrated, revision: 8 }, 7);
+    expect(JSON.parse(storage.getItem(repository.key)!).schemaVersion).toBe(2);
+    expect(repository.load()?.data.profile.avatarAssetId).toBe(avatarAssetId);
+  });
+
+  it('does not migrate corrupt legacy data or silently accept unknown legacy fields', () => {
+    const { repository, storage, initial } = setup();
+    for (const data of [
+      {
+        profile: { ...initial.data.profile, birthDate: '2027-01-01' },
+        settings: initial.data.settings,
+        onboardingDismissed: true,
+      },
+      { ...initial.data },
+    ]) {
+      const raw = JSON.stringify({ ...initial, schemaVersion: 1, data });
+      storage.setItem(repository.key, raw);
+      expect(() => repository.load()).toThrow();
+      expect(storage.getItem(repository.key)).toBe(raw);
+    }
+  });
 });

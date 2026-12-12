@@ -47,8 +47,117 @@ describe('snapshot schemas', () => {
 
   it('rejects newer and malformed snapshots without migration or data loss', () => {
     const snapshot = createSnapshot(now, id);
-    expect(() => validateSnapshot({ ...snapshot, schemaVersion: 2 }, now)).toThrow('Версия данных');
+    expect(() => validateSnapshot({ ...snapshot, schemaVersion: 99 }, now)).toThrow(
+      'Версия данных',
+    );
     expect(() => validateSnapshot({ ...snapshot, revision: -1 }, now)).toThrow('повреждена');
     expect(() => validateSnapshot({ ...snapshot, extra: true }, now)).toThrow('повреждена');
+  });
+
+  it('rejects orphaned, duplicate, future and unscheduled habit checks', () => {
+    const snapshot = createSnapshot(now, id);
+    snapshot.data.habits.push({
+      id,
+      title: 'Тест',
+      description: '',
+      color: 'violet',
+      startDate: '2026-12-07',
+      scheduleVersions: [
+        { effectiveFrom: '2026-12-07', schedule: { kind: 'weekdays', days: [1] } },
+      ],
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+    });
+    const check = { habitId: id, date: '2026-12-07', completedAt: now.toISOString() };
+    expect(
+      validateSnapshot({ ...snapshot, data: { ...snapshot.data, habitChecks: [check] } }, now).data
+        .habitChecks,
+    ).toHaveLength(1);
+    for (const checks of [
+      [check, check],
+      [{ ...check, habitId: '733c1347-569d-4414-9f35-df1cbbac69be' }],
+      [{ ...check, date: '2026-12-08' }],
+      [{ ...check, date: '2026-12-14' }],
+    ])
+      expect(() =>
+        validateSnapshot({ ...snapshot, data: { ...snapshot.data, habitChecks: checks } }, now),
+      ).toThrow('История');
+    const habit = snapshot.data.habits[0];
+    expect(() =>
+      validateSnapshot(
+        {
+          ...snapshot,
+          data: {
+            ...snapshot.data,
+            habits: [
+              {
+                ...habit,
+                scheduleVersions: [...habit.scheduleVersions, habit.scheduleVersions[0]],
+              },
+            ],
+          },
+        },
+        now,
+      ),
+    ).toThrow('повреждена');
+  });
+
+  it('keeps a completed day valid when settings move across a timezone date boundary', () => {
+    const instant = new Date('2026-12-11T21:30:00Z'); // Moscow Dec 12, New York Dec 11.
+    const snapshot = createSnapshot(instant, id);
+    snapshot.data.habits = [
+      {
+        id,
+        title: 'Читать',
+        description: '',
+        color: 'violet',
+        startDate: '2026-12-07',
+        scheduleVersions: [{ effectiveFrom: '2026-12-07', schedule: { kind: 'daily' } }],
+        createdAt: instant.toISOString(),
+        updatedAt: instant.toISOString(),
+      },
+    ];
+    snapshot.data.settings.timeZone = 'America/New_York';
+    const check = {
+      habitId: id,
+      date: '2026-12-12',
+      completedAt: instant.toISOString(),
+      timeZoneAtCompletion: 'Europe/Moscow',
+    };
+    snapshot.data.habitChecks = [check];
+    expect(validateSnapshot(snapshot, instant).data.habitChecks[0]).toEqual(check);
+    expect(() =>
+      validateSnapshot(
+        {
+          ...snapshot,
+          data: { ...snapshot.data, habitChecks: [{ ...check, date: '2026-12-13' }] },
+        },
+        instant,
+      ),
+    ).toThrow('История');
+    expect(() =>
+      validateSnapshot(
+        {
+          ...snapshot,
+          data: {
+            ...snapshot.data,
+            habitChecks: [{ ...check, completedAt: '2026-12-12T21:30:00Z' }],
+          },
+        },
+        instant,
+      ),
+    ).toThrow('История');
+    expect(() =>
+      validateSnapshot(
+        {
+          ...snapshot,
+          data: {
+            ...snapshot.data,
+            habitChecks: [{ ...check, timeZoneAtCompletion: 'Unknown/Place' }],
+          },
+        },
+        instant,
+      ),
+    ).toThrow('повреждена');
   });
 });

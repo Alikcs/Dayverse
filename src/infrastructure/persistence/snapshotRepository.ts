@@ -85,6 +85,10 @@ export class SnapshotRepository {
     }
   }
 
+  matchesSnapshot(snapshot: Snapshot): boolean {
+    return JSON.stringify(this.load()) === JSON.stringify(snapshot);
+  }
+
   save(snapshot: Snapshot, expectedRevision: number | null): Snapshot {
     const validated = validateSnapshot(snapshot, this.clock.now());
     const current = this.load();

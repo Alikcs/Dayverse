@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Profile, Settings, Snapshot } from '../domain/models';
+import type { EventDraft, HabitDraft, Profile, Settings, Snapshot } from '../domain/models';
+import { validateEventDraft } from '../domain/calendar';
+import {
+  normalizeSchedule,
+  reviseHabit,
+  setHabitCheck,
+  validateHabitDraft,
+} from '../domain/habits';
 import { createSnapshot, validateProfile, validateSettings } from '../domain/snapshot';
 import { getToday } from '../domain/profile';
 import type { StorageLike } from '../ports/storage';
@@ -108,13 +115,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const onStorage = (event: StorageEvent) => {
       if (event.storageArea && event.storageArea !== window.localStorage) return;
       if (event.key === services.repository.key || event.key === null) {
-        let current: string | null = null;
+        let matches = false;
         try {
-          current = services.repository.readRaw();
+          matches = services.repository.matchesSnapshot(stateRef.current);
         } catch {
           /* The conflict message also covers revoked storage access. */
         }
-        if (current !== JSON.stringify(stateRef.current))
+        if (!matches)
           markConflict(
             'Данные изменились в другой вкладке. Перечитайте их перед сохранением. Несохранённые поля пока остаются на экране.',
           );
@@ -284,6 +291,119 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
   }, [mutate, saveData]);
 
+  const saveEvent = useCallback(
+    async (draft: EventDraft, id?: string) => {
+      await mutate((current) => {
+        const validated = validateEventDraft(draft);
+        const existing = id ? current.data.events.find((event) => event.id === id) : undefined;
+        if (id && !existing) throw new Error('Событие не найдено. Перечитайте данные.');
+        const now = new Date().toISOString();
+        const event = {
+          ...validated,
+          id: existing?.id ?? crypto.randomUUID(),
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        };
+        return saveData(current, {
+          ...current.data,
+          events: existing
+            ? current.data.events.map((item) => (item.id === id ? event : item))
+            : [...current.data.events, event],
+        });
+      });
+    },
+    [mutate, saveData],
+  );
+
+  const deleteEvent = useCallback(
+    async (id: string) => {
+      await mutate((current) => {
+        if (!current.data.events.some((event) => event.id === id))
+          throw new Error('Событие не найдено. Перечитайте данные.');
+        return saveData(current, {
+          ...current.data,
+          events: current.data.events.filter((event) => event.id !== id),
+        });
+      });
+    },
+    [mutate, saveData],
+  );
+
+  const saveHabit = useCallback(
+    async (draft: HabitDraft, id?: string) => {
+      await mutate((current) => {
+        const valid = validateHabitDraft(draft);
+        const existing = id ? current.data.habits.find((habit) => habit.id === id) : undefined;
+        if (id && !existing) throw new Error('Привычка не найдена. Перечитайте данные.');
+        const now = new Date().toISOString();
+        const habit = existing
+          ? reviseHabit(
+              existing,
+              valid,
+              getToday(current.data.settings.timeZone),
+              now,
+              current.data.habitChecks,
+            )
+          : {
+              id: crypto.randomUUID(),
+              title: valid.title,
+              description: valid.description,
+              color: valid.color,
+              startDate: valid.startDate,
+              scheduleVersions: [
+                { effectiveFrom: valid.startDate, schedule: normalizeSchedule(valid.schedule) },
+              ],
+              createdAt: now,
+              updatedAt: now,
+            };
+        return saveData(current, {
+          ...current.data,
+          habits: existing
+            ? current.data.habits.map((item) => (item.id === id ? habit : item))
+            : [...current.data.habits, habit],
+        });
+      });
+    },
+    [mutate, saveData],
+  );
+
+  const deleteHabit = useCallback(
+    async (id: string) => {
+      await mutate((current) => {
+        if (!current.data.habits.some((habit) => habit.id === id))
+          throw new Error('Привычка не найдена. Перечитайте данные.');
+        return saveData(current, {
+          ...current.data,
+          habits: current.data.habits.filter((habit) => habit.id !== id),
+          habitChecks: current.data.habitChecks.filter((check) => check.habitId !== id),
+        });
+      });
+    },
+    [mutate, saveData],
+  );
+
+  const setHabitCompletion = useCallback(
+    async (habitId: string, date: string, completed: boolean) => {
+      await mutate((current) => {
+        const habit = current.data.habits.find((item) => item.id === habitId);
+        if (!habit) throw new Error('Привычка не найдена. Перечитайте данные.');
+        const checks = setHabitCheck(
+          habit,
+          current.data.habitChecks,
+          date,
+          completed,
+          getToday(current.data.settings.timeZone),
+          new Date().toISOString(),
+          current.data.settings.timeZone,
+        );
+        return checks === current.data.habitChecks
+          ? current
+          : saveData(current, { ...current.data, habitChecks: checks });
+      });
+    },
+    [mutate, saveData],
+  );
+
   const reset = useCallback(async () => {
     await mutate(
       () => {
@@ -335,6 +455,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateProfile,
       updateSettings,
       dismissWelcome,
+      saveEvent,
+      deleteEvent,
+      saveHabit,
+      deleteHabit,
+      setHabitCompletion,
       reset,
       reload,
       exportSnapshot,
@@ -350,6 +475,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateProfile,
       updateSettings,
       dismissWelcome,
+      saveEvent,
+      deleteEvent,
+      saveHabit,
+      deleteHabit,
+      setHabitCompletion,
       reset,
       reload,
       exportSnapshot,

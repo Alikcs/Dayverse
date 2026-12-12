@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { Profile, Settings, Snapshot } from '../domain/models';
+import type { EventDraft, HabitDraft, Profile, Settings, Snapshot } from '../domain/models';
 
 export interface AppContextValue {
   state: Snapshot;
@@ -10,6 +10,11 @@ export interface AppContextValue {
   updateProfile(profile: Profile, avatarFile?: File | null): Promise<void>;
   updateSettings(settings: Settings): Promise<void>;
   dismissWelcome(): Promise<void>;
+  saveEvent(draft: EventDraft, id?: string): Promise<void>;
+  deleteEvent(id: string): Promise<void>;
+  saveHabit(draft: HabitDraft, id?: string): Promise<void>;
+  deleteHabit(id: string): Promise<void>;
+  setHabitCompletion(habitId: string, date: string, completed: boolean): Promise<void>;
   reset(): Promise<void>;
   reload(): Promise<void>;
   exportSnapshot(): void;

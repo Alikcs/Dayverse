@@ -9,10 +9,13 @@ import { appCopy } from './copy';
 import { applyTheme } from './theme';
 import { appConfig } from './config';
 import { useResolvedTheme } from './useResolvedTheme';
+import { DayProvider } from './DayProvider';
 
 const HomePage = lazy(() => import('../pages/HomePage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage'));
 const SettingsPage = lazy(() => import('../pages/SettingsPage'));
+const CalendarPage = lazy(() => import('../pages/CalendarPage'));
+const HabitsPage = lazy(() => import('../pages/HabitsPage'));
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -106,29 +109,33 @@ function ReadyApp() {
 
   return (
     <HashRouter>
-      <RouteFocus />
-      <Suspense fallback={<Loading />}>
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route index element={<HomePage />} />
-            <Route path="profile" element={<ProfilePage />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route
-              path="*"
-              element={
-                <section className="card">
-                  <p className="eyebrow">404</p>
-                  <h1>{appCopy.unknownTitle}</h1>
-                  <p>{appCopy.unknownText}</p>
-                  <Link className="button button-primary" to="/">
-                    {appCopy.home}
-                  </Link>
-                </section>
-              }
-            />
-          </Route>
-        </Routes>
-      </Suspense>
+      <DayProvider>
+        <RouteFocus />
+        <Suspense fallback={<Loading />}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route index element={<HomePage />} />
+              <Route path="profile" element={<ProfilePage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="calendar" element={<CalendarPage />} />
+              <Route path="habits" element={<HabitsPage />} />
+              <Route
+                path="*"
+                element={
+                  <section className="card">
+                    <p className="eyebrow">404</p>
+                    <h1>{appCopy.unknownTitle}</h1>
+                    <p>{appCopy.unknownText}</p>
+                    <Link className="button button-primary" to="/">
+                      {appCopy.home}
+                    </Link>
+                  </section>
+                }
+              />
+            </Route>
+          </Routes>
+        </Suspense>
+      </DayProvider>
     </HashRouter>
   );
 }
