@@ -4,7 +4,7 @@
 
 [Приложение](https://alikcs.github.io/Dayverse/) · [Репозиторий](https://github.com/Alikcs/Dayverse) · [Release v1.0.0](https://github.com/Alikcs/Dayverse/releases/tag/v1.0.0)
 
-Первая публикация и проверка GitHub Pages выполняются; итог фиксируется в TESTING.md после успешного workflow и проверки сайта.
+Dayverse 1.0 завершена и опубликована 13.12.2026. Локальные проверки и GitHub Actions прошли; основные сценарии проверены в настоящем браузере на опубликованном сайте. Фактические результаты и границы — в [TESTING.md](TESTING.md).
 
 ## Возможности версии 1.0
 
